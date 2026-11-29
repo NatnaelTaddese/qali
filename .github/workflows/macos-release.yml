@@ -182,7 +182,12 @@ jobs:
             printf '\n## Install\n\n' >> "$NOTES"
           fi
           echo "Download the .dmg, open it and drag Qali into Applications. Apple silicon, macOS 26.2 or later. The app isn't notarized: after the first launch is blocked, open System Settings → Privacy & Security and choose Open Anyway. Once installed, Qali updates itself." >> "$NOTES"
-          gh release create "macos-v$VERSION" "$DMG" "$ZIP" apps/macos/dist/appcast.xml \
+          # The same disk image under a name that never changes, so
+          # releases/latest/download/Qali-arm64.dmg is always the newest build
+          # (myqali.com/download/mac redirects there; the invite email links it).
+          LATEST_DMG="$RUNNER_TEMP/Qali-arm64.dmg"
+          cp "$DMG" "$LATEST_DMG"
+          gh release create "macos-v$VERSION" "$DMG" "$LATEST_DMG" "$ZIP" apps/macos/dist/appcast.xml \
             --target "$GITHUB_SHA" \
             --title "Qali for Mac $VERSION" \
             --notes-file "$NOTES"

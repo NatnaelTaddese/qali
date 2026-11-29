@@ -4,13 +4,19 @@ import { describe, expect, test } from "bun:test";
 import { inviteEmail } from "../../../convex/domains/access/inviteEmail";
 
 describe("inviteEmail", () => {
-  test("links to the login page and names the invited address", () => {
+  test("leads with the Mac download and keeps the web sign-in as a fallback", () => {
     const mail = inviteEmail("jane@example.com", "https://app.example.com/login");
     expect(mail.subject).toBe("You're invited to Qali");
-    expect(mail.text).toContain("https://app.example.com/login");
-    expect(mail.text).toContain("jane@example.com");
+    expect(mail.html).toContain(
+      'href="https://myqali.com/download/mac" style="display:inline-block;',
+    );
+    expect(mail.html).toContain(">Download the Mac app</a>");
     expect(mail.html).toContain('href="https://app.example.com/login"');
+    expect(mail.html).toContain("Open Anyway");
     expect(mail.html).toContain("jane@example.com");
+    expect(mail.text).toContain("Download the Mac app: https://myqali.com/download/mac");
+    expect(mail.text).toContain("Sign in on the web: https://app.example.com/login");
+    expect(mail.text).toContain("jane@example.com");
   });
 
   test("escapes the address in the HTML body", () => {
@@ -22,8 +28,9 @@ describe("inviteEmail", () => {
   test("loads the icon from the app's origin and carries a preheader", () => {
     const mail = inviteEmail("jane@example.com", "https://app.example.com/login");
     expect(mail.html).toContain('src="https://app.example.com/icon-192.png"');
-    expect(mail.html).toContain("Your invite is ready. Sign in with jane@example.com");
+    expect(mail.html).toContain(
+      "Your invite is ready. Download Qali for Mac and sign in with jane@example.com.",
+    );
     expect(mail.html).toContain('<meta name="color-scheme" content="light dark" />');
-    expect(mail.html).toContain(">Continue with Google</a>");
   });
 });

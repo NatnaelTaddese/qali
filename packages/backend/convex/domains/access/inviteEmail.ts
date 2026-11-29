@@ -1,9 +1,10 @@
 /** The "you're invited" email. Pure, so its wording and escaping are tested
  * without a deployment.
  *
- * Drawn like the web login card it leads to: the app icon, a serif heading,
- * and the invitation on the login card's event-6 tint with its accent rail,
- * holding the same "Continue with Google" action. Email-safe throughout:
+ * Leads with the Mac app: the invitation, on the login card's event-6 tint
+ * with its accent rail, holds a "Download the Mac app" button (the newest
+ * build, via myqali.com/download/mac) and the install note the app needs while
+ * it isn't notarized; signing in on the web is the quieter fallback. Email-safe throughout:
  * tables for layout, inline styles, hex colours (no oklch or color-mix), a
  * hosted PNG rather than SVG, and system fonts, since loading web fonts would
  * mean a request to a font host from the reader's mail client. Apple Mail and
@@ -43,27 +44,37 @@ const SANS =
   "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
 const SERIF = "Fraunces, Georgia, 'Times New Roman', serif";
 
+/** Redirects to the newest release's disk image (apps/www/public/_redirects),
+ * so a link in an old email still fetches the current build. */
+export const MAC_DOWNLOAD_URL = "https://myqali.com/download/mac";
+
 /**
  * @param email The invited address, as the invite stores it.
- * @param signInUrl The web app's login page.
+ * @param signInUrl The web app's login page, the fallback to the Mac app.
  * @param assetOrigin Where the app icon is served (the web app's origin).
+ * @param downloadUrl The newest Mac build.
  */
 export function inviteEmail(
   email: string,
   signInUrl: string,
   assetOrigin = new URL(signInUrl).origin,
+  downloadUrl = MAC_DOWNLOAD_URL,
 ): InviteEmail {
   const subject = "You're invited to Qali";
-  const preheader = `Your invite is ready. Sign in with ${email} to get started.`;
+  const preheader = `Your invite is ready. Download Qali for Mac and sign in with ${email}.`;
 
   const text = [
     "You're invited to Qali",
     "",
     "Your invite is ready. Qali is one calendar for all of your time: every Google calendar, booking link and reminder in a single week, on the web and on your Mac.",
     "",
-    `Continue with Google: ${signInUrl}`,
+    `Download the Mac app: ${downloadUrl}`,
     "",
-    `Sign in with the Google account for ${email}. The invite is tied to that address, so another account won't get in.`,
+    `Then sign in with the Google account for ${email}. The invite is tied to that address, so another account won't get in.`,
+    "",
+    "For Macs with Apple silicon on macOS 26.2 or later. If macOS blocks the first launch, open System Settings > Privacy & Security and choose Open Anyway. After that, Qali updates itself.",
+    "",
+    `Prefer the browser? Sign in on the web: ${signInUrl}`,
     "",
     "See you there,",
     "Qali",
@@ -73,7 +84,8 @@ export function inviteEmail(
   ].join("\n");
 
   const safeEmail = escapeHtml(email);
-  const safeUrl = escapeHtml(signInUrl);
+  const safeSignInUrl = escapeHtml(signInUrl);
+  const safeDownloadUrl = escapeHtml(downloadUrl);
   const iconUrl = escapeHtml(`${assetOrigin}/icon-192.png`);
   const safePreheader = escapeHtml(preheader);
 
@@ -125,20 +137,22 @@ export function inviteEmail(
                     <td width="3" style="background:${LIGHT.rail};border-radius:3px;font-size:0;line-height:0;">&nbsp;</td>
                     <td style="padding:10px 20px 10px 14px;font-family:${SANS};">
                       <p class="q-ink" style="margin:0 0 4px;font-size:15px;line-height:1.4;font-weight:600;color:${LIGHT.ink};">Your invite is ready</p>
-                      <p class="q-muted" style="margin:0 0 18px;font-size:13px;line-height:1.5;color:${LIGHT.muted};">Sign in with the Google account for <strong class="q-ink" style="color:${LIGHT.ink};font-weight:600;">${safeEmail}</strong>. The invite is tied to that address, so another account won&rsquo;t get in.</p>
+                      <p class="q-muted" style="margin:0 0 18px;font-size:13px;line-height:1.5;color:${LIGHT.muted};">Download Qali for Mac, then sign in with the Google account for <strong class="q-ink" style="color:${LIGHT.ink};font-weight:600;">${safeEmail}</strong>. The invite is tied to that address, so another account won&rsquo;t get in.</p>
                       <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                         <tr>
                           <td class="q-button" style="background:${LIGHT.ink};border-radius:12px;">
-                            <a href="${safeUrl}" style="display:inline-block;padding:12px 20px;font-family:${SANS};font-size:14px;font-weight:600;line-height:1;color:#ffffff;text-decoration:none;border-radius:12px;">Continue with Google</a>
+                            <a href="${safeDownloadUrl}" style="display:inline-block;padding:12px 20px;font-family:${SANS};font-size:14px;font-weight:600;line-height:1;color:#ffffff;text-decoration:none;border-radius:12px;">Download the Mac app</a>
                           </td>
                         </tr>
                       </table>
+                      <p class="q-muted" style="margin:14px 0 0;font-size:12px;line-height:1.5;color:${LIGHT.muted};">For Macs with Apple silicon on macOS 26.2 or later. If macOS blocks the first launch, open System Settings &rsaquo; Privacy &amp; Security and choose Open Anyway. After that, Qali updates itself.</p>
                     </td>
                   </tr>
                   <tr><td colspan="3" height="10" style="font-size:0;line-height:0;">&nbsp;</td></tr>
                 </table>
 
-                <p class="q-muted" style="margin:24px 0 0;font-size:13px;line-height:1.5;color:${LIGHT.muted};">See you there,<br />Qali</p>
+                <p class="q-muted" style="margin:20px 0 0;font-size:13px;line-height:1.5;color:${LIGHT.muted};">Prefer the browser? <a class="q-link" href="${safeSignInUrl}" style="color:${LIGHT.muted};text-decoration:underline;">Sign in on the web</a>.</p>
+                <p class="q-muted" style="margin:20px 0 0;font-size:13px;line-height:1.5;color:${LIGHT.muted};">See you there,<br />Qali</p>
               </td>
             </tr>
             <tr>

@@ -5,21 +5,22 @@ import SwiftUI
 /// What the sign-in card holds after the backend refuses a Google account
 /// with no invite: the web login card's waitlist (apps/web
 /// components/auth/join-waitlist.tsx). The invite-only line, a Gmail username
-/// field with the domain fixed and the white Join button inside it, and a way
+/// field with the domain fixed and the Join button inside it, and a way
 /// back to Continue with Google for someone invited at another address.
 struct InviteWaitlist: View {
   @Environment(AppModel.self) private var model
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.controlActiveState) private var controlActiveState
 
   @State private var username = ""
   @State private var submitting = false
   @State private var error: String?
   @State private var joined = false
 
-  /// The field's height and the button's, so the button sits the same 4pt
-  /// from the field's top, bottom and right edges (the web's 3.5px).
+  /// The field's height, and the gap the glass button keeps from its top,
+  /// bottom and right edges (the web's 3.5px).
   private static let fieldHeight: CGFloat = 36
-  private static let buttonHeight: CGFloat = 28
-  private static var inset: CGFloat { (fieldHeight - buttonHeight) / 2 }
+  private static let inset: CGFloat = 4
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -93,27 +94,35 @@ struct InviteWaitlist: View {
     }
   }
 
+  /// The sign-in card's primary action, as Continue with Google is: a
+  /// prominent Liquid Glass button in the primary tint, sized to sit inside
+  /// the field.
   private var joinButton: some View {
     Button(action: submit) {
       HStack(spacing: 6) {
         if submitting {
           ProgressView()
             .controlSize(.mini)
-            .environment(\.colorScheme, .light)
+            // The button is the inverse of the window, so the spinner is
+            // drawn for the opposite scheme (as in SignInView).
+            .environment(\.colorScheme, buttonIsTinted == (colorScheme == .dark) ? .light : .dark)
         }
         Text("Join waitlist")
           .font(.sans(TextSize.xs, .medium))
       }
-      // White in both themes, as on the web, with dark text to match.
-      .foregroundStyle(Color(white: 0.09))
-      .padding(.horizontal, 12)
-      .frame(height: Self.buttonHeight)
-      .background(Color.white, in: Capsule())
-      .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
-      .contentShape(Capsule())
+      .foregroundStyle(buttonIsTinted ? Palette.primaryForeground : Palette.foreground)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.glassProminent)
+    .buttonBorderShape(.capsule)
+    .controlSize(.large)
+    .tint(Palette.primary)
     .disabled(submitting)
+  }
+
+  /// A prominent button drops its tint while its window is in the
+  /// background, and its label has to follow (see SignInView).
+  private var buttonIsTinted: Bool {
+    controlActiveState != .inactive
   }
 
   private func submit() {

@@ -52,7 +52,9 @@ export function GutterColumn({
             {tz.label}
           </span>
         ))}
-        {hiddenAllDayEventCount > 0 && (
+        {/* Expanded stays a setting across weeks, so the collapse arrow shows
+            even on a week with nothing past the collapsed lanes. */}
+        {(hiddenAllDayEventCount > 0 || allDayExpanded) && (
           <button
             type="button"
             aria-controls="calendar-all-day-rail"

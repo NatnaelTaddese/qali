@@ -40,6 +40,7 @@ import {
 } from "./now-indicator";
 import { PanelHeader } from "./panel-header";
 import type { Reveal } from "./today-pulse";
+import { useAllDayExpanded } from "./use-all-day-expanded";
 import { useEventDrag } from "./use-event-drag";
 
 /** Stable empty fallbacks: a fresh `[]` per render would give every day column
@@ -471,9 +472,7 @@ export const TimeStrip = forwardRef<TimeStripHandle, TimeStripProps>(
       () => layoutAllDayEvents(days, allDayEvents, startIdx, visibleEndIdx),
       [days, allDayEvents, startIdx, visibleEndIdx],
     );
-    const visibleRangeKey = `${days[startIdx]?.getTime() ?? 0}:${columns}`;
-    const [expandedAllDayRange, setExpandedAllDayRange] = useState<string>();
-    const allDayExpanded = expandedAllDayRange === visibleRangeKey;
+    const [allDayExpanded, setAllDayExpanded] = useAllDayExpanded();
     const { laneCount: visibleAllDayLaneCount, hiddenEventCount } = useMemo(
       () => visibleAllDayMetrics(allDayLayout, startIdx, visibleEndIdx),
       [allDayLayout, startIdx, visibleEndIdx],
@@ -556,9 +555,7 @@ export const TimeStrip = forwardRef<TimeStripHandle, TimeStripProps>(
             allDayHeight={allDayHeight}
             allDayExpanded={allDayExpanded}
             hiddenAllDayEventCount={hiddenEventCount}
-            onToggleAllDay={() =>
-              setExpandedAllDayRange(allDayExpanded ? undefined : visibleRangeKey)
-            }
+            onToggleAllDay={() => setAllDayExpanded(!allDayExpanded)}
             now={now}
           />
         </div>

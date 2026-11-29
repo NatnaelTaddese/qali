@@ -1,6 +1,7 @@
 import {
   ArrowUp02Icon,
   Cancel01Icon,
+  FlashIcon,
   PlusSignIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -23,7 +24,13 @@ import {
 } from "@qali/ui/components/input-group";
 import { Message, MessageContent } from "@qali/ui/components/message";
 import { Spinner } from "@qali/ui/components/spinner";
-import { useAction } from "convex/react";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@qali/ui/components/tooltip";
+import { cn } from "@qali/ui/lib/utils";
+import { useAction, useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -58,6 +65,29 @@ const TOOL_LABELS: Record<string, string> = {
   delete_event: "Drafting a cancellation",
   decide_booking_request: "Drafting a reply",
 };
+
+/** What a write says once auto mode has carried it out, or couldn't — in
+ * place of the "Drafting…" label, which would claim it still waits. */
+const APPLIED_LABELS: Record<string, { applied: string; failed: string }> = {
+  create_event: { applied: "Added the event", failed: "Couldn't add the event" },
+  update_event: { applied: "Updated the event", failed: "Couldn't update the event" },
+  move_event: { applied: "Rescheduled", failed: "Couldn't reschedule" },
+};
+
+/** The envelope status a write tool's result carries ("applied",
+ * "apply_failed", "awaiting_confirmation"), when its content is JSON. */
+function resultStatus(content: string): string | undefined {
+  try {
+    const parsed: unknown = JSON.parse(content);
+    if (parsed && typeof parsed === "object" && "status" in parsed) {
+      const status = (parsed as { status: unknown }).status;
+      return typeof status === "string" ? status : undefined;
+    }
+  } catch {
+    // Not JSON: a plain-text result has no status.
+  }
+  return undefined;
+}
 
 const SUGGESTIONS = [
   "What's on my calendar tomorrow?",
@@ -122,7 +152,28 @@ export function AssistantPanel({
   const [sending, setSending] = useState(false);
   const [pendingSend, setPendingSend] = useState<PendingSend | null>(null);
   const sendMessage = useAction(api.domains.assistant.loop.sendMessage);
-  const { timeZone } = usePreferences();
+  const { timeZone, raw: rawPreferences } = usePreferences();
+  const autoMode = rawPreferences.assistantAutoApply === true;
+  // Flips the switch at once; the subscription then confirms it, or puts it
+  // back if the save fails.
+  const updatePreferences = useMutation(
+    api.domains.preferences.mutations.updatePreferences,
+  ).withOptimisticUpdate((store, args) => {
+    if (args.assistantAutoApply === undefined) return;
+    const query = api.domains.preferences.queries.getMyPreferences;
+    const current = store.getQuery(query, {});
+    if (current) {
+      store.setQuery(query, {}, {
+        ...current,
+        assistantAutoApply: args.assistantAutoApply,
+      });
+    }
+  });
+  const setAutoMode = (on: boolean) => {
+    void updatePreferences({ assistantAutoApply: on }).catch(() =>
+      toast.error("Couldn't change auto mode"),
+    );
+  };
   const reduceMotion = useReducedMotion();
   const sendGooFilterId = useId().replace(/[:]/g, "");
 
@@ -385,10 +436,13 @@ export function AssistantPanel({
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium">Assistant</p>
           <p className="text-xs text-muted-foreground">
-            Asks before it changes anything
+            {autoMode
+              ? "Makes simple changes itself"
+              : "Asks before it changes anything"}
           </p>
         </div>
         <div className="flex items-center gap-1">
+          <AutoModeToggle on={autoMode} onChange={setAutoMode} />
           <button
             type="button"
             onClick={beginNewChat}
@@ -583,6 +637,52 @@ export function AssistantPanel({
   );
 }
 
+/** Auto mode: Qali applies low-risk changes itself — a new event with no
+ * guests or repeat, or a change to the user's own event nobody else is on.
+ * Guests, repeating events, cancellations and booking replies still wait for
+ * a confirm (the server enforces that floor). Reads lit when on. */
+function AutoModeToggle({
+  on,
+  onChange,
+}: {
+  on: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            role="switch"
+            aria-checked={on}
+            aria-label="Auto mode"
+            onClick={() => onChange(!on)}
+            className={cn(
+              "flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+              on
+                ? "bg-primary/10 text-primary hover:bg-primary/15"
+                : "text-muted-foreground hover:bg-accent hover:text-foreground",
+            )}
+          >
+            <HugeiconsIcon
+              icon={FlashIcon}
+              strokeWidth={2}
+              className="size-3.5"
+            />
+            Auto
+          </button>
+        }
+      />
+      <TooltipContent side="bottom" className="max-w-56">
+        {on
+          ? "Auto mode is on: simple changes to your own events happen right away. Guests, repeats and cancellations still ask first."
+          : "Turn on auto mode to let Qali make simple changes to your own events without asking."}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 function PendingUserMessage({
   pending,
   gooFilterId,
@@ -757,10 +857,16 @@ function TurnView({
   const streaming = message.status === "streaming";
 
   // A tool call with no result yet is what the panel is waiting on.
-  const resultByCall = new Map<string, { isError?: boolean }>();
+  const resultByCall = new Map<
+    string,
+    { isError?: boolean; status?: string }
+  >();
   for (const block of message.blocks) {
     if (block.type === "tool_result") {
-      resultByCall.set(block.toolCallId, { isError: block.isError });
+      resultByCall.set(block.toolCallId, {
+        isError: block.isError,
+        status: resultStatus(block.content),
+      });
     }
   }
   const toolCalls = message.blocks.filter(
@@ -777,12 +883,27 @@ function TurnView({
     ? (TOOL_LABELS[activeTool.name] ?? "Working")
     : "Working";
 
-  const thinkingRows: ThinkingRow[] = toolCalls.map((tc) => ({
-    primary: TOOL_LABELS[tc.name] ?? "Working",
-    secondary: tc.name,
-    done: resultByCall.has(tc.toolCallId),
-    error: resultByCall.get(tc.toolCallId)?.isError,
-  }));
+  const thinkingRows: ThinkingRow[] = toolCalls.map((tc) => {
+    const result = resultByCall.get(tc.toolCallId);
+    const applied = APPLIED_LABELS[tc.name];
+    if (applied && result?.status === "applied") {
+      return { primary: applied.applied, secondary: tc.name, done: true };
+    }
+    if (applied && result?.status === "apply_failed") {
+      return {
+        primary: applied.failed,
+        secondary: tc.name,
+        done: true,
+        error: true,
+      };
+    }
+    return {
+      primary: TOOL_LABELS[tc.name] ?? "Working",
+      secondary: tc.name,
+      done: result !== undefined,
+      error: result?.isError,
+    };
+  });
 
   // Only the newest prose gets the streaming reveal; earlier text is settled.
   const lastTextIndex = message.blocks.reduce(

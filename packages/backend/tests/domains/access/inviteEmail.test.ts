@@ -18,4 +18,12 @@ describe("inviteEmail", () => {
     expect(mail.html).not.toContain("<script>");
     expect(mail.html).toContain("&quot;&gt;&lt;script&gt;@x.com");
   });
+
+  test("loads the icon from the app's origin and carries a preheader", () => {
+    const mail = inviteEmail("jane@example.com", "https://app.example.com/login");
+    expect(mail.html).toContain('src="https://app.example.com/icon-192.png"');
+    expect(mail.html).toContain("Your invite is ready. Sign in with jane@example.com");
+    expect(mail.html).toContain('<meta name="color-scheme" content="light dark" />');
+    expect(mail.html).toContain(">Continue with Google</a>");
+  });
 });

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./availability": "./src/availability.ts",
+    "./gmail": "./src/gmail.ts",
     "./permissions": "./src/permissions.ts",
     "./reminders": "./src/reminders.ts",
     "./search": "./src/search.ts",

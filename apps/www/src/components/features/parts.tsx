@@ -195,8 +195,10 @@ export function MiniEvent({
 }
 
 /** The AI-suggested open slot, drawn like the app's GhostEvent
- * (ghost-event.tsx): dashed primary outline on a light primary wash. Pops in
- * via `feature-pop-in` on mount. */
+ * (ghost-event.tsx): dashed primary outline on a light primary wash. Content
+ * is centred on one tight line, as the app's short event cards are, so a
+ * half-hour slot (~20px) holds its label without clipping; a slot tall enough
+ * also shows its range. Pops in via `feature-pop-in` on mount. */
 export function GhostCard({
   slot,
   win = DEFAULT_WINDOW,
@@ -204,17 +206,23 @@ export function GhostCard({
   slot: GhostSlot;
   win?: TimeWindow;
 }) {
+  const showRange = slot.end - slot.start >= 60;
   return (
     <div
-      className="feature-pop-in absolute inset-x-1 z-20 min-h-[14px] overflow-hidden rounded-md border border-dashed border-primary/40 bg-primary/10 px-2 py-0.5"
+      className="feature-pop-in absolute z-20 flex min-h-[18px] flex-col justify-center overflow-hidden rounded-md border border-dashed border-primary/40 bg-primary/10 px-2"
       style={{
-        top: `${topPct(slot.start, win)}%`,
-        height: `${heightPct(slot.start, slot.end, win)}%`,
+        // The same insets as an event card, so the slot lines up with them.
+        top: `calc(${topPct(slot.start, win)}% + 1px)`,
+        height: `calc(${heightPct(slot.start, slot.end, win)}% - 2px)`,
+        left: `calc(${EVENT_LEFT_GUTTER_PX}px + 2px)`,
+        right: "2px",
       }}
     >
-      <p className="truncate text-xs font-medium text-primary">{slot.label}</p>
-      {slot.end - slot.start >= 60 && (
-        <p className="truncate text-xs text-primary/70">
+      <p className="truncate text-xs leading-tight font-medium text-primary">
+        {slot.label}
+      </p>
+      {showRange && (
+        <p className="truncate text-xs leading-tight text-primary/70">
           {formatRange(slot.start, slot.end)}
         </p>
       )}

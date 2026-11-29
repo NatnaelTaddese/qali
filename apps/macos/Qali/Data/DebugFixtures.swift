@@ -4,10 +4,13 @@
   /// `-QaliFixture events` swaps the live events for a fixed set in the
   /// current week that exercises what real data may not: overlapping events
   /// (cascade, tiled and fanned), a 15-minute event, a video call, guests, and
-  /// all-day events stacked deeper than the band shows.
+  /// all-day events stacked deeper than the band shows. `-QaliFixture agenda`
+  /// fills today and tomorrow instead, more than the menu bar panel holds.
   enum DebugFixtures {
     static let events: [CalendarEvent]? = {
-      guard UserDefaults.standard.string(forKey: "QaliFixture") == "events" else { return nil }
+      let kind = UserDefaults.standard.string(forKey: "QaliFixture")
+      if kind == "agenda" { return agenda }
+      guard kind == "events" else { return nil }
       var local = Calendar(identifier: .gregorian)
       local.firstWeekday = 2
       var utc = Calendar(identifier: .gregorian)
@@ -68,6 +71,44 @@
         ),
         timed("t8", "Lunch", day: 3, 12.5, 13.5, color: "4"),
       ]
+      let data = try! JSONSerialization.data(withJSONObject: rows)
+      return try! JSONDecoder().decode([CalendarEvent].self, from: data)
+    }()
+
+    /// Eleven timed events today and twelve tomorrow, one with a call under
+    /// way at 10:00, plus an all-day event each day.
+    private static let agenda: [CalendarEvent] = {
+      let today = Calendar.current.startOfDay(for: .now).timeIntervalSince1970 * 1000
+      var utc = Calendar(identifier: .gregorian)
+      utc.timeZone = TimeZone(identifier: "UTC")!
+      let parts = Calendar.current.dateComponents([.year, .month, .day], from: .now)
+      let todayUTC = utc.date(from: parts)!.timeIntervalSince1970 * 1000
+      var rows: [[String: Any]] = [
+        [
+          "_id": "ad1", "summary": "Release freeze", "allDay": true, "status": "confirmed", "color": "11",
+          "startMs": todayUTC, "endMs": todayUTC + 2 * 86_400_000,
+        ]
+      ]
+      let slots: [(Int, Double, Double, String, String)] = [
+        (0, 0, 3.75, "Night shift handover", "7"), (0, 3.75, 6.5, "Deploy window", "7"),
+        (0, 6.5, 10, "Focus block", "7"), (0, 10, 11, "Weekly sync", "11"), (0, 11, 11.25, "Standup", "7"),
+        (0, 11.5, 13.75, "Roadmap review with the whole product group", "5"), (0, 11.5, 13.75, "Interviews", "7"),
+        (0, 14, 15, "1:1", "7"), (0, 15, 16.5, "Design critique", "7"), (0, 15, 19, "Workshop", "7"),
+        (0, 19, 20, "Dinner", "4"),
+        (1, 0, 1.25, "Early call", "7"), (1, 1, 4.25, "Migration", "7"), (1, 4.25, 5.5, "Same time", "7"),
+        (1, 4.25, 7.25, "Planning", "3"), (1, 7.5, 7.75, "Check-in", "7"), (1, 8, 8.5, "Coffee", "2"),
+        (1, 8.5, 10, "Vendor call", "6"), (1, 10, 12, "Offsite prep", "11"), (1, 12, 12.5, "Lunch", "7"),
+        (1, 12, 14.25, "Retro", "4"), (1, 14.75, 16.75, "London", "8"), (1, 21.25, 23.25, "Late review", "2"),
+      ]
+      for (index, slot) in slots.enumerated() {
+        let start = today + Double(slot.0) * 86_400_000
+        var row: [String: Any] = [
+          "_id": "ag\(index)", "summary": slot.3, "allDay": false, "status": "confirmed", "color": slot.4,
+          "startMs": start + slot.1 * 3_600_000, "endMs": start + slot.2 * 3_600_000,
+        ]
+        if slot.3 == "Weekly sync" { row["conferenceUrl"] = "https://meet.google.com/example" }
+        rows.append(row)
+      }
       let data = try! JSONSerialization.data(withJSONObject: rows)
       return try! JSONDecoder().decode([CalendarEvent].self, from: data)
     }()

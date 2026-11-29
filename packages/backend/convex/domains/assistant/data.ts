@@ -23,6 +23,12 @@ import {
 } from "../../_generated/server";
 import { authComponent } from "../../auth";
 import { consumeRateLimit } from "../../infrastructure/rateLimit";
+import {
+  type BlockRoom,
+  blockChars,
+  MAX_BLOCK_TEXT,
+  MAX_BLOCKS_PER_MESSAGE,
+} from "./budget";
 import { assistantBlockValidator } from "./validators";
 
 /** How much of the opening message becomes the thread's title. */
@@ -32,8 +38,6 @@ const MESSAGE_LIST_LIMIT = 100;
 const HISTORY_MESSAGE_LIMIT = 24;
 const HISTORY_CHAR_LIMIT = 120_000;
 const ACTION_LIST_LIMIT = 100;
-const MAX_BLOCKS_PER_MESSAGE = 64;
-const MAX_BLOCK_TEXT = 8_000;
 const RATE_WINDOW_MS = 5 * 60 * 1000;
 const MAX_TURNS_PER_WINDOW = 20;
 const MONTH_WINDOW_MS = 30 * 24 * 60 * 60 * 1000; // rolling 30 days
@@ -588,21 +592,51 @@ export const appendBlock = internalMutation({
     if (message.status !== "streaming") {
       return null;
     }
+    const block = args.block;
+    // A result or proposal records something that already ran, possibly a
+    // calendar change: always keep it (the loop reserved room before running
+    // the call), trimming an outsized result rather than failing the turn.
+    if (block.type === "tool_result" || block.type === "proposal") {
+      await ctx.db.patch(args.messageId, {
+        blocks: [
+          ...message.blocks,
+          block.type === "tool_result"
+            ? { ...block, content: block.content.slice(0, MAX_BLOCK_TEXT) }
+            : block,
+        ],
+      });
+      return null;
+    }
     if (message.blocks.length >= MAX_BLOCKS_PER_MESSAGE) {
+      // A closing note with no room left is dropped; a call is refused before
+      // it runs, so nothing has changed yet.
+      if (block.type === "text") return null;
       throw new ConvexError({ code: "ASSISTANT_RESPONSE_TOO_LONG" });
     }
-    if (
-      (args.block.type === "tool_call" &&
-        args.block.arguments.length > MAX_BLOCK_TEXT) ||
-      (args.block.type === "tool_result" &&
-        args.block.content.length > MAX_BLOCK_TEXT)
-    ) {
+    if (block.type === "tool_call" && block.arguments.length > MAX_BLOCK_TEXT) {
       throw new ConvexError({ code: "ASSISTANT_RESPONSE_TOO_LONG" });
     }
     await ctx.db.patch(args.messageId, {
-      blocks: [...message.blocks, args.block],
+      blocks: [
+        ...message.blocks,
+        block.type === "text" ? { ...block, text: block.text.slice(0, MAX_BLOCK_TEXT) } : block,
+      ],
     });
     return null;
+  },
+});
+
+/** How full a streaming reply is, so the loop can tell how many of a step's
+ * calls it can run and still record; null once the reply has settled. */
+export const blockRoom = internalQuery({
+  args: { messageId: v.id("assistantMessages") },
+  handler: async (ctx, args): Promise<BlockRoom | null> => {
+    const message = await ctx.db.get(args.messageId);
+    if (!message || message.status !== "streaming") return null;
+    return {
+      blocks: message.blocks.length,
+      chars: message.blocks.reduce((sum, block) => sum + blockChars(block), 0),
+    };
   },
 });
 

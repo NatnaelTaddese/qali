@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { svg as googleSvg } from "thesvg/google";
 
+import { JoinWaitlist } from "@/components/auth/join-waitlist";
 import { CalendarBackdrop } from "@/components/booking/calendar-backdrop";
 import { authClient } from "@/lib/auth-client";
 
@@ -44,19 +45,16 @@ function GoogleIcon() {
 function SignInError({ code }: { code: string }) {
   if (code === INVITE_REQUIRED) {
     return (
-      <p role="alert" className="text-xs leading-snug text-muted-foreground">
-        <span className="font-medium text-foreground">
-          Qali is invite-only for now.
-        </span>{" "}
-        That Google account doesn&rsquo;t have an invite yet.{" "}
-        <a
-          href={`${MARKETING_URL}/#waitlist`}
-          className="underline underline-offset-2 transition-colors hover:text-link"
-        >
-          Join the waitlist
-        </a>{" "}
-        and we&rsquo;ll let you know when you can sign up.
-      </p>
+      <div className="flex flex-col gap-3">
+        <p role="alert" className="text-xs leading-snug text-muted-foreground">
+          <span className="font-medium text-foreground">
+            Qali is invite-only for now.
+          </span>{" "}
+          That Google account doesn&rsquo;t have an invite yet. Join the
+          waitlist and we&rsquo;ll email you when it does.
+        </p>
+        <JoinWaitlist />
+      </div>
     );
   }
   return (

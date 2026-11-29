@@ -1,19 +1,45 @@
 import { api } from "@qali/backend/convex/_generated/api";
 import { Button } from "@qali/ui/components/button";
-import { Input } from "@qali/ui/components/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@qali/ui/components/input-group";
 import { Spinner } from "@qali/ui/components/spinner";
 import { useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
 import { useId, useState } from "react";
-import { z } from "zod";
 
-const emailSchema = z.string().trim().email();
+// Sign-in is Google-only and, for now, only Gmail accounts are invited, so
+// the field takes the username and the domain is fixed.
+const GMAIL_DOMAIN = "gmail.com";
+const GMAIL_DOMAINS = new Set([GMAIL_DOMAIN, "googlemail.com"]);
+const GMAIL_USERNAME = /^[a-z0-9][a-z0-9.+]{0,63}$/;
+
+/** The full Gmail address for what was typed, or an error to show. Accepts a
+ * bare username or a pasted Gmail address. */
+function toGmailAddress(
+  value: string,
+): { email: string } | { error: string } {
+  let username = value.trim().toLowerCase();
+  const at = username.lastIndexOf("@");
+  if (at >= 0) {
+    if (!GMAIL_DOMAINS.has(username.slice(at + 1))) {
+      return { error: "Only Gmail addresses can join for now." };
+    }
+    username = username.slice(0, at);
+  }
+  if (!GMAIL_USERNAME.test(username)) {
+    return { error: "Enter your Gmail username." };
+  }
+  return { email: `${username}@${GMAIL_DOMAIN}` };
+}
 
 /**
  * Join the waitlist without leaving the login page. Shown when the backend
  * refuses a Google account that has no invite. The refused address isn't
  * passed back (it would have to ride in the URL), so the person types the
- * one they want to be invited at.
+ * Gmail username they want to be invited at.
  */
 export function JoinWaitlist() {
   const join = useMutation(api.domains.marketing.mutations.join);
@@ -25,15 +51,15 @@ export function JoinWaitlist() {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsed = emailSchema.safeParse(email);
-    if (!parsed.success) {
-      setError("Enter a valid email address.");
+    const parsed = toGmailAddress(email);
+    if ("error" in parsed) {
+      setError(parsed.error);
       return;
     }
     setError(null);
     setSubmitting(true);
     try {
-      await join({ email: parsed.data, source: "web-login" });
+      await join({ email: parsed.email, source: "web-login" });
       setJoined(true);
     } catch (caught) {
       const rateLimited =
@@ -69,25 +95,29 @@ export function JoinWaitlist() {
       className="flex flex-col gap-2"
     >
       <label htmlFor={inputId} className="sr-only">
-        Email address
+        Gmail username
       </label>
       <div className="flex gap-2">
-        <Input
-          id={inputId}
-          type="email"
-          autoComplete="email"
-          inputMode="email"
-          placeholder="you@gmail.com"
-          value={email}
-          onChange={(event) => {
-            setEmail(event.target.value);
-            if (error) setError(null);
-          }}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${inputId}-error` : undefined}
-          disabled={submitting}
-          className="h-9 flex-1"
-        />
+        <InputGroup className="flex-1" data-disabled={submitting || undefined}>
+          <InputGroupInput
+            id={inputId}
+            type="text"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="username"
+            value={email}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              if (error) setError(null);
+            }}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${inputId}-error` : undefined}
+            disabled={submitting}
+          />
+          <InputGroupAddon align="inline-end">@{GMAIL_DOMAIN}</InputGroupAddon>
+        </InputGroup>
         <Button
           type="submit"
           variant="secondary"

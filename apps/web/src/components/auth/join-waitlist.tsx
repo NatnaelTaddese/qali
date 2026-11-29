@@ -116,13 +116,20 @@ export function JoinWaitlist() {
           aria-describedby={error ? `${inputId}-error` : undefined}
           disabled={submitting}
         />
-        <InputGroupAddon align="inline-end">
+        {/* No vertical padding, so the suffix can't grow taller than the
+            field, and a right inset equal to the button's top and bottom
+            gap ((h-9 - h-7) / 2 = 0.25rem, minus the group's 1px border,
+            which only the side padding adds to). */}
+        <InputGroupAddon
+          align="inline-end"
+          className="gap-2 py-0 pr-[calc(0.25rem-1px)] has-[>button]:mr-0"
+        >
           <InputGroupText>@{GMAIL_DOMAIN}</InputGroupText>
           <InputGroupButton
             type="submit"
-            variant="default"
+            variant="secondary"
             size="sm"
-            className="h-7 px-3"
+            className="h-7 rounded-3xl px-3"
             disabled={submitting}
             aria-busy={submitting}
           >

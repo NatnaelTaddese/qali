@@ -12,6 +12,7 @@ final class MenuBarController: NSObject {
   private let actions: MenuBarActions
   private var item: NSStatusItem?
   private var panel: MenuBarWindow?
+  private let session = MenuBarSession()
   private var outsideClicks: Any?
   private var escapeKey: Any?
   private var defaultsObserver: NSObjectProtocol?
@@ -86,6 +87,9 @@ final class MenuBarController: NSObject {
     panel.appearance = button.effectiveAppearance
     let anchor = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
     panel.anchor = anchor
+    let screen = NSScreen.screens.first { $0.frame.intersects(anchor) } ?? NSScreen.main
+    session.screenHeight = screen?.visibleFrame.height ?? session.screenHeight
+    session.opens += 1
     panel.place()
     panel.alphaValue = 0
     panel.makeKeyAndOrderFront(nil)
@@ -152,7 +156,7 @@ final class MenuBarController: NSObject {
     )
     let panel = MenuBarWindow()
     let host = NSHostingView(
-      rootView: MenuBarPanel(actions: wrapped)
+      rootView: MenuBarPanel(actions: wrapped, session: session)
         .environment(model)
         .onGeometryChange(for: CGSize.self, of: \.size) { [weak panel] size in
           panel?.contentSize = size

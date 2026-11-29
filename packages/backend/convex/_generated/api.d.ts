@@ -11,6 +11,7 @@
 import type * as auth from "../auth.js";
 import type * as crons from "../crons.js";
 import type * as domains_account_deletion from "../domains/account/deletion.js";
+import type * as domains_assistant_budget from "../domains/assistant/budget.js";
 import type * as domains_assistant_data from "../domains/assistant/data.js";
 import type * as domains_assistant_eventLogic from "../domains/assistant/eventLogic.js";
 import type * as domains_assistant_history from "../domains/assistant/history.js";
@@ -80,6 +81,7 @@ import type * as integrations_push_send from "../integrations/push/send.js";
 import type * as jobs_maintenance from "../jobs/maintenance.js";
 import type * as migrations_scheduledJobs from "../migrations/scheduledJobs.js";
 import type * as shared_eventReads from "../shared/eventReads.js";
+import type * as shared_nativeLinkCallback from "../shared/nativeLinkCallback.js";
 
 import type {
   ApiFromModules,
@@ -91,6 +93,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   crons: typeof crons;
   "domains/account/deletion": typeof domains_account_deletion;
+  "domains/assistant/budget": typeof domains_assistant_budget;
   "domains/assistant/data": typeof domains_assistant_data;
   "domains/assistant/eventLogic": typeof domains_assistant_eventLogic;
   "domains/assistant/history": typeof domains_assistant_history;
@@ -160,6 +163,7 @@ declare const fullApi: ApiFromModules<{
   "jobs/maintenance": typeof jobs_maintenance;
   "migrations/scheduledJobs": typeof migrations_scheduledJobs;
   "shared/eventReads": typeof shared_eventReads;
+  "shared/nativeLinkCallback": typeof shared_nativeLinkCallback;
 }>;
 
 /**

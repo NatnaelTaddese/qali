@@ -36,6 +36,7 @@ import {
   type ToolContext,
   type ToolOutcome,
 } from "./tools";
+import { callsThatFit } from "./budget";
 import { upcomingDatesLine } from "./eventLogic";
 import {
   applyToolCallDeltas,
@@ -197,15 +198,48 @@ export function temporalContext(
 /** What a failed turn shows in the panel. Provider and SDK errors carry
  * request ids, billing state and response bodies that belong in the server
  * log, not in a chat transcript; only the app's own typed codes pass through. */
-function userFacingTurnError(error: unknown): string {
+/** What a failed turn says under the reply, by error code. A ConvexError's
+ * message is its raw serialized payload, never shown as is. */
+const TURN_ERROR_TEXT: Record<string, string> = {
+  ASSISTANT_RESPONSE_TOO_LONG:
+    "This reply got too long to finish. Anything above it is done; ask again for the rest.",
+  ASSISTANT_PROPOSAL_TOO_LARGE: "That change is too large to set up in one go. Try a smaller piece of it.",
+  ASSISTANT_MESSAGE_TOO_LONG: "That message is too long.",
+  ASSISTANT_UNCONFIGURED: "The assistant isn't set up on this server.",
+};
+
+const GENERIC_TURN_ERROR = "The assistant couldn't finish this reply. Please try again.";
+
+/** The `code` of a ConvexError's payload, whether it arrives as the object
+ * or, across a function boundary, as its JSON. */
+export function convexErrorCode(payload: unknown): string | undefined {
+  let data = payload;
+  if (typeof data === "string") {
+    try {
+      data = JSON.parse(data);
+    } catch {
+      return undefined;
+    }
+  }
+  if (data && typeof data === "object" && "code" in data && typeof data.code === "string") {
+    return data.code;
+  }
+  return undefined;
+}
+
+export function userFacingTurnError(error: unknown): string {
   if (error instanceof ConvexError) {
-    return error.message;
+    const code = convexErrorCode(error.data);
+    if (!code || !TURN_ERROR_TEXT[code]) {
+      console.error("[assistant] turn failed:", error.message);
+    }
+    return (code && TURN_ERROR_TEXT[code]) || GENERIC_TURN_ERROR;
   }
   console.error(
     "[assistant] turn failed:",
     error instanceof Error ? error.message : error,
   );
-  return "The assistant couldn't finish this reply. Please try again.";
+  return GENERIC_TURN_ERROR;
 }
 
 function requireApiKey(): string {
@@ -533,18 +567,34 @@ export async function runAgentLoop(
         : null;
     }
 
+    // Run only the calls whose results the reply can still record: a change
+    // made but never written down fails the turn, and the model, reading the
+    // history back, would not know it had made it. The rest wait for the user
+    // to say carry on, when the history shows what's done.
+    const room = await ctx.runQuery(internal.domains.assistant.data.blockRoom, {
+      messageId: run.assistantMessageId,
+    });
+    if (!room) return null;
+    const fit = callsThatFit(room, pending.map((call) => call.args.length));
+    const cutShort = fit < pending.length;
+    if (fit === 0) {
+      await appendNote(ctx, run.assistantMessageId, REPLY_FULL_NOTE);
+      return null;
+    }
+    const running = pending.slice(0, fit);
+
     // Record what the model asked for before running any of it, so a tool that
     // throws still leaves a transcript that explains itself.
     messages.push({
       role: "assistant",
       content: text || null,
-      tool_calls: pending.map((call) => ({
+      tool_calls: running.map((call) => ({
         id: call.id,
         type: "function" as const,
         function: { name: call.name, arguments: call.args },
       })),
     });
-    for (const call of pending) {
+    for (const call of running) {
       await ctx.runMutation(internal.domains.assistant.data.appendBlock, {
         messageId: run.assistantMessageId,
         block: {
@@ -559,11 +609,11 @@ export async function runAgentLoop(
     // Run them concurrently, then write the results back in the model's own
     // order so the transcript and the replayed history always agree.
     const outcomes = await Promise.all(
-      pending.map((call) => runOneTool(toolContext, call)),
+      running.map((call) => runOneTool(toolContext, call)),
     );
 
-    for (let i = 0; i < pending.length; i += 1) {
-      const call = pending[i];
+    for (let i = 0; i < running.length; i += 1) {
+      const call = running[i];
       const outcome = outcomes[i];
       await ctx.runMutation(internal.domains.assistant.data.appendBlock, {
         messageId: run.assistantMessageId,
@@ -591,19 +641,39 @@ export async function runAgentLoop(
         content: outcome.content,
       });
     }
+    if (cutShort) {
+      await appendNote(ctx, run.assistantMessageId, REPLY_FULL_NOTE);
+      return null;
+    }
   }
 
   // Out of steps with tools still pending. Say so rather than leaving the panel
   // showing a reply that just stops.
-  await ctx.runMutation(internal.domains.assistant.data.appendBlock, {
-    messageId: run.assistantMessageId,
-    block: {
-      type: "text",
-      text: "I got stuck working on that. Could you try asking a smaller piece of it?",
-    },
-  });
+  await appendNote(
+    ctx,
+    run.assistantMessageId,
+    "I got stuck working on that. Could you try asking a smaller piece of it?",
+  );
   // A stuck turn is not something to suggest follow-ups from.
   return null;
+}
+
+/** Said when a reply has no room for more changes. Everything before it ran
+ * and is in the transcript, so "carry on" picks up where it stopped. */
+const REPLY_FULL_NOTE =
+  "That's as much as I can do in one reply, so I've stopped here. Everything above is done. " +
+  "Say \"carry on\" and I'll pick up the rest.";
+
+/** Ends a turn with a line of its own after the tool blocks. */
+async function appendNote(
+  ctx: ActionCtx,
+  messageId: Id<"assistantMessages">,
+  text: string,
+): Promise<void> {
+  await ctx.runMutation(internal.domains.assistant.data.appendBlock, {
+    messageId,
+    block: { type: "text", text },
+  });
 }
 
 /** The mock turn: the canned reply rides the same flushText path the real

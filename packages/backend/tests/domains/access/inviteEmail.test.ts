@@ -4,19 +4,22 @@ import { describe, expect, test } from "bun:test";
 import { inviteEmail } from "../../../convex/domains/access/inviteEmail";
 
 describe("inviteEmail", () => {
-  test("leads with the Mac download and keeps the web sign-in as a fallback", () => {
+  test("leads with the Mac download, with the Apple logo on its button", () => {
     const mail = inviteEmail("jane@example.com", "https://app.example.com/login");
     expect(mail.subject).toBe("You're invited to Qali");
     expect(mail.html).toContain(
       'href="https://myqali.com/download/mac" style="display:inline-block;',
     );
     expect(mail.html).toContain(">Download the Mac app</a>");
-    expect(mail.html).toContain('href="https://app.example.com/login"');
+    expect(mail.html).toContain('src="https://app.example.com/email/apple-white.png"');
+    expect(mail.html).toContain('src="https://app.example.com/email/apple-dark.png"');
     expect(mail.html).toContain("Open Anyway");
     expect(mail.html).toContain("jane@example.com");
     expect(mail.text).toContain("Download the Mac app: https://myqali.com/download/mac");
-    expect(mail.text).toContain("Sign in on the web: https://app.example.com/login");
-    expect(mail.text).toContain("jane@example.com");
+    expect(mail.text).toContain("sign in with Google using jane@example.com");
+    // The Mac app is the one path: no web sign-in line.
+    expect(mail.html).not.toContain('href="https://app.example.com/login"');
+    expect(mail.text).not.toContain("https://app.example.com/login");
   });
 
   test("escapes the address in the HTML body", () => {

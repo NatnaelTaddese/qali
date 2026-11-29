@@ -2,9 +2,9 @@
  * without a deployment.
  *
  * Leads with the Mac app: the invitation, on the login card's event-6 tint
- * with its accent rail, holds a "Download the Mac app" button (the newest
- * build, via myqali.com/download/mac) and the install note the app needs while
- * it isn't notarized; signing in on the web is the quieter fallback. Email-safe throughout:
+ * with its accent rail, holds a "Download the Mac app" button carrying the
+ * Apple logo (the newest build, via myqali.com/download/mac) and the install
+ * note the app needs while it isn't notarized. Email-safe throughout:
  * tables for layout, inline styles, hex colours (no oklch or color-mix), a
  * hosted PNG rather than SVG, and system fonts, since loading web fonts would
  * mean a request to a font host from the reader's mail client. Apple Mail and
@@ -50,8 +50,9 @@ export const MAC_DOWNLOAD_URL = "https://myqali.com/download/mac";
 
 /**
  * @param email The invited address, as the invite stores it.
- * @param signInUrl The web app's login page, the fallback to the Mac app.
- * @param assetOrigin Where the app icon is served (the web app's origin).
+ * @param signInUrl The web app's login page; its origin serves the email's
+ *   images (apps/web/public: the app icon and email/apple-*.png).
+ * @param assetOrigin Where those images are served, if not that origin.
  * @param downloadUrl The newest Mac build.
  */
 export function inviteEmail(
@@ -70,11 +71,9 @@ export function inviteEmail(
     "",
     `Download the Mac app: ${downloadUrl}`,
     "",
-    `Then sign in with the Google account for ${email}. The invite is tied to that address, so another account won't get in.`,
+    `Then sign in with Google using ${email}, the address your invite is for.`,
     "",
     "For Macs with Apple silicon on macOS 26.2 or later. If macOS blocks the first launch, open System Settings > Privacy & Security and choose Open Anyway. After that, Qali updates itself.",
-    "",
-    `Prefer the browser? Sign in on the web: ${signInUrl}`,
     "",
     "See you there,",
     "Qali",
@@ -84,9 +83,13 @@ export function inviteEmail(
   ].join("\n");
 
   const safeEmail = escapeHtml(email);
-  const safeSignInUrl = escapeHtml(signInUrl);
   const safeDownloadUrl = escapeHtml(downloadUrl);
   const iconUrl = escapeHtml(`${assetOrigin}/icon-192.png`);
+  // The Apple logo (thesvg's "apple"), as PNGs: mail clients don't render SVG.
+  // White on the black button; the dark palette's light button swaps in the
+  // dark one. Clients without dark-mode CSS keep the white.
+  const appleLight = escapeHtml(`${assetOrigin}/email/apple-white.png`);
+  const appleDark = escapeHtml(`${assetOrigin}/email/apple-dark.png`);
   const safePreheader = escapeHtml(preheader);
 
   const html = `<!doctype html>
@@ -109,6 +112,8 @@ export function inviteEmail(
         .q-link { color: ${DARK.muted} !important; }
         /* The icon's black tile would vanish into the dark card. */
         .q-icon { border-color: #3a3a3a !important; }
+        .q-apple-light { display: none !important; }
+        .q-apple-dark { display: inline-block !important; }
       }
       @media (max-width: 520px) {
         .q-surface-pad { padding: 28px 20px !important; }
@@ -137,11 +142,11 @@ export function inviteEmail(
                     <td width="3" style="background:${LIGHT.rail};border-radius:3px;font-size:0;line-height:0;">&nbsp;</td>
                     <td style="padding:10px 20px 10px 14px;font-family:${SANS};">
                       <p class="q-ink" style="margin:0 0 4px;font-size:15px;line-height:1.4;font-weight:600;color:${LIGHT.ink};">Your invite is ready</p>
-                      <p class="q-muted" style="margin:0 0 18px;font-size:13px;line-height:1.5;color:${LIGHT.muted};">Download Qali for Mac, then sign in with the Google account for <strong class="q-ink" style="color:${LIGHT.ink};font-weight:600;">${safeEmail}</strong>. The invite is tied to that address, so another account won&rsquo;t get in.</p>
+                      <p class="q-muted" style="margin:0 0 18px;font-size:13px;line-height:1.5;color:${LIGHT.muted};">Download Qali for Mac, then sign in with Google using <strong class="q-ink" style="color:${LIGHT.ink};font-weight:600;">${safeEmail}</strong>, the address your invite is for.</p>
                       <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                         <tr>
                           <td class="q-button" style="background:${LIGHT.ink};border-radius:12px;">
-                            <a href="${safeDownloadUrl}" style="display:inline-block;padding:12px 20px;font-family:${SANS};font-size:14px;font-weight:600;line-height:1;color:#ffffff;text-decoration:none;border-radius:12px;">Download the Mac app</a>
+                            <a href="${safeDownloadUrl}" style="display:inline-block;padding:11px 20px 11px 16px;font-family:${SANS};font-size:14px;font-weight:600;line-height:16px;color:#ffffff;text-decoration:none;border-radius:12px;"><img src="${appleLight}" width="13" height="16" alt="" class="q-apple-light" style="display:inline-block;vertical-align:top;margin-right:8px;border:0;" /><img src="${appleDark}" width="13" height="16" alt="" class="q-apple-dark" style="display:none;vertical-align:top;margin-right:8px;border:0;mso-hide:all;" />Download the Mac app</a>
                           </td>
                         </tr>
                       </table>
@@ -151,7 +156,6 @@ export function inviteEmail(
                   <tr><td colspan="3" height="10" style="font-size:0;line-height:0;">&nbsp;</td></tr>
                 </table>
 
-                <p class="q-muted" style="margin:20px 0 0;font-size:13px;line-height:1.5;color:${LIGHT.muted};">Prefer the browser? <a class="q-link" href="${safeSignInUrl}" style="color:${LIGHT.muted};text-decoration:underline;">Sign in on the web</a>.</p>
                 <p class="q-muted" style="margin:20px 0 0;font-size:13px;line-height:1.5;color:${LIGHT.muted};">See you there,<br />Qali</p>
               </td>
             </tr>

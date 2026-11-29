@@ -129,7 +129,7 @@ export function JoinWaitlist() {
             type="submit"
             variant="secondary"
             size="sm"
-            className="h-7 rounded-3xl px-3"
+            className="h-7 rounded-3xl bg-white px-3 text-neutral-900 shadow-xs hover:bg-white/85"
             disabled={submitting}
             aria-busy={submitting}
           >

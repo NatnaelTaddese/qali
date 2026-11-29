@@ -1,7 +1,7 @@
 import { Button } from "@qali/ui/components/button";
 import { Spinner } from "@qali/ui/components/spinner";
 import { cn } from "@qali/ui/lib/utils";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { svg as googleSvg } from "thesvg/google";
@@ -54,6 +54,13 @@ function SignInError({ code }: { code: string }) {
           waitlist and we&rsquo;ll email you when it does.
         </p>
         <JoinWaitlist />
+        <Link
+          to="/login"
+          search={{}}
+          className="self-start text-xs text-muted-foreground underline underline-offset-2 transition-colors hover:text-link"
+        >
+          Use a different Google account
+        </Link>
       </div>
     );
   }
@@ -67,6 +74,9 @@ function SignInError({ code }: { code: string }) {
 function LoginComponent() {
   const [isLoading, setIsLoading] = useState(false);
   const { error } = Route.useSearch();
+  // A refused sign-up gets the waitlist instead of the sign-in button; the
+  // "different account" link clears the error to bring the button back.
+  const inviteRequired = error === INVITE_REQUIRED;
 
   const handleGoogleSignIn = async () => {
     setIsLoading(true);
@@ -111,21 +121,25 @@ function LoginComponent() {
                 Welcome to Qali
               </p>
               <p className="text-xs leading-tight text-muted-foreground">
-                Sign in with Google to continue
+                {inviteRequired
+                  ? "Join the waitlist to get an invite"
+                  : "Sign in with Google to continue"}
               </p>
             </div>
             <div className="flex flex-col gap-3">
-              <Button
-                variant="default"
-                size="lg"
-                className="w-full rounded-xl"
-                disabled={isLoading}
-                aria-busy={isLoading}
-                onClick={handleGoogleSignIn}
-              >
-                {isLoading ? <Spinner /> : <GoogleIcon />}
-                {isLoading ? "Redirecting…" : "Continue with Google"}
-              </Button>
+              {inviteRequired ? null : (
+                <Button
+                  variant="default"
+                  size="lg"
+                  className="w-full rounded-xl"
+                  disabled={isLoading}
+                  aria-busy={isLoading}
+                  onClick={handleGoogleSignIn}
+                >
+                  {isLoading ? <Spinner /> : <GoogleIcon />}
+                  {isLoading ? "Redirecting…" : "Continue with Google"}
+                </Button>
+              )}
               {error && !isLoading ? <SignInError code={error} /> : null}
             </div>
           </div>

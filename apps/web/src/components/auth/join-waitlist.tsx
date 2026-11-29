@@ -1,9 +1,10 @@
 import { api } from "@qali/backend/convex/_generated/api";
-import { Button } from "@qali/ui/components/button";
 import {
   InputGroup,
   InputGroupAddon,
+  InputGroupButton,
   InputGroupInput,
+  InputGroupText,
 } from "@qali/ui/components/input-group";
 import { Spinner } from "@qali/ui/components/spinner";
 import { useMutation } from "convex/react";
@@ -97,38 +98,39 @@ export function JoinWaitlist() {
       <label htmlFor={inputId} className="sr-only">
         Gmail username
       </label>
-      <div className="flex gap-2">
-        <InputGroup className="flex-1" data-disabled={submitting || undefined}>
-          <InputGroupInput
-            id={inputId}
-            type="text"
-            autoComplete="username"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            placeholder="username"
-            value={email}
-            onChange={(event) => {
-              setEmail(event.target.value);
-              if (error) setError(null);
-            }}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? `${inputId}-error` : undefined}
-            disabled={submitting}
-          />
-          <InputGroupAddon align="inline-end">@{GMAIL_DOMAIN}</InputGroupAddon>
-        </InputGroup>
-        <Button
-          type="submit"
-          variant="secondary"
-          className="h-9 shrink-0 rounded-3xl"
+      <InputGroup data-disabled={submitting || undefined}>
+        <InputGroupInput
+          id={inputId}
+          type="text"
+          autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder="username"
+          value={email}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            if (error) setError(null);
+          }}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${inputId}-error` : undefined}
           disabled={submitting}
-          aria-busy={submitting}
-        >
-          {submitting ? <Spinner /> : null}
-          Join waitlist
-        </Button>
-      </div>
+        />
+        <InputGroupAddon align="inline-end">
+          <InputGroupText>@{GMAIL_DOMAIN}</InputGroupText>
+          <InputGroupButton
+            type="submit"
+            variant="default"
+            size="sm"
+            className="h-7 px-3"
+            disabled={submitting}
+            aria-busy={submitting}
+          >
+            {submitting ? <Spinner /> : null}
+            Join waitlist
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
       {error ? (
         <p
           id={`${inputId}-error`}

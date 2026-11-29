@@ -195,7 +195,9 @@ export function AssistantScene({
         days={ASSISTANT_DAYS}
         dates={days}
         todayIndex={todayIndex}
-        className="h-72 sm:h-80"
+        // 9 hours at the app grid's 40px-an-hour floor (MIN_HOUR_HEIGHT), so
+        // a one-hour card keeps its time line the way it would in the app.
+        className="h-72 sm:h-[360px]"
       >
         {(dayIndex) => (
           <>

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import {
   DEFAULT_WINDOW,
+  EVENT_LEFT_GUTTER_PX,
   formatRange,
   heightPct,
   hourLabel,
@@ -43,33 +44,43 @@ export function MiniGrid({
       className="w-full overflow-hidden rounded-2xl bg-background ring-1 ring-border"
     >
       {dates && (
-        <div className="flex border-b border-border/70">
+        // The app's day header (panel-header.tsx): header surface, uppercase
+        // weekday beside a large date, today's date in a primary disc, and
+        // column dividers that fade in from the top.
+        <div className="flex border-b border-border bg-calendar-header">
           <div className="w-9 shrink-0 sm:w-11" aria-hidden />
           {days.map((dayIndex) => {
             const isToday = dayIndex === todayIndex;
             return (
               <div
                 key={dayIndex}
-                className="flex flex-1 items-center justify-center gap-1.5 py-2"
+                className="relative flex flex-1 items-baseline gap-1.5 px-2 py-1.5 sm:py-2"
               >
                 <span
+                  aria-hidden
+                  className="absolute inset-y-0 left-0 w-px"
+                  style={{
+                    backgroundImage:
+                      "linear-gradient(to bottom, transparent 0, var(--border) 32px, var(--border) 100%)",
+                  }}
+                />
+                <span
                   className={cn(
-                    "text-[0.65rem] font-medium sm:text-xs",
-                    isToday ? "text-primary" : "text-muted-foreground",
+                    "text-[10px] font-medium tracking-wide uppercase sm:text-[11px]",
+                    isToday ? "text-foreground" : "text-muted-foreground",
                   )}
                 >
                   {WEEKDAY_LABELS[dayIndex]}
                 </span>
-                <span
-                  className={cn(
-                    "text-[0.65rem] font-semibold sm:text-xs",
-                    isToday
-                      ? "flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"
-                      : "text-foreground/70",
-                  )}
-                >
-                  {dates[dayIndex]?.getDate()}
-                </span>
+                {isToday ? (
+                  <span className="flex size-6 items-center justify-center self-center rounded-full bg-primary text-base font-semibold text-primary-foreground sm:size-7 sm:text-lg">
+                    {dates[dayIndex]?.getDate()}
+                  </span>
+                ) : (
+                  <span className="text-base font-semibold sm:text-lg">
+                    {dates[dayIndex]?.getDate()}
+                  </span>
+                )}
               </div>
             );
           })}
@@ -77,11 +88,12 @@ export function MiniGrid({
       )}
 
       <div className={cn("relative flex", className)}>
+        {/* The app's TimeGutter: 10px tabular labels on each hour line. */}
         <div className="relative w-9 shrink-0 sm:w-11">
-          {hours.slice(0, -1).map((hour) => (
+          {hours.slice(1, -1).map((hour) => (
             <span
               key={hour}
-              className="absolute right-1.5 -translate-y-1/2 text-[0.55rem] tabular-nums text-muted-foreground/70 sm:text-[0.65rem]"
+              className="absolute right-1.5 -translate-y-1/2 text-[10px] tabular-nums text-muted-foreground"
               style={{ top: `${topPct(hour * 60, win)}%` }}
             >
               {hourLabel(hour)}
@@ -90,22 +102,34 @@ export function MiniGrid({
         </div>
 
         <div className="relative flex flex-1">
+          {/* Hour lines at the app grid's weight: border at 55%. */}
           <div className="pointer-events-none absolute inset-0">
-            {hours.map((hour) => (
+            {hours.slice(1, -1).map((hour) => (
               <div
                 key={hour}
-                className="absolute inset-x-0 border-t border-border/50"
-                style={{ top: `${topPct(hour * 60, win)}%` }}
+                className="absolute inset-x-0 h-px"
+                style={{
+                  top: `${topPct(hour * 60, win)}%`,
+                  backgroundColor:
+                    "color-mix(in oklab, var(--border) 55%, transparent)",
+                }}
               />
             ))}
           </div>
           {days.map((dayIndex) => (
             <div
               key={dayIndex}
-              className={cn(
-                "relative flex-1 border-l border-border/50 first:border-l-0",
-                dayIndex === todayIndex && "bg-primary/[0.03]",
-              )}
+              className="relative flex-1 border-l border-border"
+              style={
+                dayIndex === todayIndex
+                  ? {
+                      // The app's today tint (day-column.tsx), fading out
+                      // toward the bottom rather than ending on a hard edge.
+                      backgroundImage:
+                        "linear-gradient(to bottom, color-mix(in oklab, var(--primary) 3%, transparent) 0%, color-mix(in oklab, var(--primary) 3%, transparent) 75%, transparent 100%)",
+                    }
+                  : undefined
+              }
             >
               {children(dayIndex)}
             </div>
@@ -116,9 +140,12 @@ export function MiniGrid({
   );
 }
 
-/** A single event card, matching the app's `.event-card` treatment. Position,
- * size and visibility move through plain CSS transitions so a re-render always
- * carries the change and nothing is ever left invisible. */
+/** The app's EventCard (event-card.tsx), minus the interactions: same
+ * surface, accent bar and insets, and the shared `.event-card` classes from
+ * globals.css, whose container queries drop the time line and tighten the
+ * title on short cards exactly as the app does. Position, size and visibility
+ * move through plain CSS transitions so a re-render always carries the change
+ * and nothing is ever left invisible. */
 export function MiniEvent({
   event,
   removed = false,
@@ -132,17 +159,19 @@ export function MiniEvent({
   win?: TimeWindow;
 }) {
   const color = dim ? "--event-neutral" : event.color;
-  // A short card only has room for its title; the time line would clip.
-  const showTime = event.end - event.start >= 60;
   return (
     <div
       className={cn(
-        "absolute inset-x-0.5 z-10 min-h-[16px] overflow-hidden rounded-md shadow-sm ring-1 ring-border/60 inset-ring inset-ring-black/10 transition-[top,height,opacity,transform] duration-500 ease-out motion-reduce:transition-none sm:inset-x-1 sm:rounded-lg dark:inset-ring-white/10",
+        "event-card absolute z-10 min-h-[18px] overflow-hidden rounded-md shadow-sm ring-1 ring-border/60 inset-ring inset-ring-black/10 transition-[top,height,opacity,transform] duration-500 ease-out motion-reduce:transition-none dark:inset-ring-white/10",
         dim && "opacity-60",
       )}
       style={{
-        top: `${topPct(event.start, win)}%`,
-        height: `${heightPct(event.start, event.end, win)}%`,
+        // The app's insets: a 12px strip kept free on the left of the column,
+        // 2px either side, and a pixel top and bottom.
+        top: `calc(${topPct(event.start, win)}% + 1px)`,
+        height: `calc(${heightPct(event.start, event.end, win)}% - 2px)`,
+        left: `calc(${EVENT_LEFT_GUTTER_PX}px + 2px)`,
+        right: "2px",
         opacity: removed ? 0 : undefined,
         transform: removed ? "scale(0.92)" : "scale(1)",
         backgroundColor: `color-mix(in oklab, var(${color}) 22%, var(--card))`,
@@ -153,21 +182,21 @@ export function MiniEvent({
         className="absolute top-1 bottom-1 left-1 w-[3px] rounded-full"
         style={{ backgroundColor: `var(${color})` }}
       />
-      <div className="flex h-full flex-col justify-start py-0.5 pr-1 pl-2.5 sm:py-1 sm:pr-1.5 sm:pl-3">
-        <p className="truncate text-[0.6rem] font-medium leading-tight text-foreground sm:text-[0.7rem]">
-          {event.title}
+      <div className="event-card-body flex h-full flex-col justify-start py-1 pr-2 pl-3">
+        {/* No text-/leading- utilities: the sizes live in .event-card-title /
+            .event-card-time, and a utility would outrank their steps. */}
+        <p className="event-card-title font-medium">{event.title}</p>
+        <p className="event-card-time truncate text-muted-foreground">
+          {formatRange(event.start, event.end)}
         </p>
-        {showTime && (
-          <p className="hidden truncate text-[0.6rem] leading-tight text-muted-foreground sm:block">
-            {formatRange(event.start, event.end)}
-          </p>
-        )}
       </div>
     </div>
   );
 }
 
-/** The AI-suggested open slot. Pops in via `feature-pop-in` on mount. */
+/** The AI-suggested open slot, drawn like the app's GhostEvent
+ * (ghost-event.tsx): dashed primary outline on a light primary wash. Pops in
+ * via `feature-pop-in` on mount. */
 export function GhostCard({
   slot,
   win = DEFAULT_WINDOW,
@@ -177,19 +206,17 @@ export function GhostCard({
 }) {
   return (
     <div
-      className="feature-pop-in absolute inset-x-0.5 z-20 flex min-h-[16px] flex-col justify-center gap-0.5 overflow-hidden rounded-md border-2 border-dashed border-primary/60 bg-primary/[0.08] px-1.5 text-left leading-none sm:inset-x-1 sm:rounded-lg"
+      className="feature-pop-in absolute inset-x-1 z-20 min-h-[14px] overflow-hidden rounded-md border border-dashed border-primary/40 bg-primary/10 px-2 py-0.5"
       style={{
         top: `${topPct(slot.start, win)}%`,
         height: `${heightPct(slot.start, slot.end, win)}%`,
       }}
     >
-      <span className="truncate text-[0.6rem] font-semibold text-primary sm:text-[0.7rem]">
-        {slot.label}
-      </span>
+      <p className="truncate text-xs font-medium text-primary">{slot.label}</p>
       {slot.end - slot.start >= 60 && (
-        <span className="hidden truncate text-[0.6rem] text-primary/70 sm:block">
+        <p className="truncate text-xs text-primary/70">
           {formatRange(slot.start, slot.end)}
-        </span>
+        </p>
       )}
     </div>
   );

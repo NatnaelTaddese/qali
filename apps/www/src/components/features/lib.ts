@@ -44,9 +44,15 @@ export function formatTime(min: number) {
   return `${hour12}:${mm.toString().padStart(2, "0")} ${period}`;
 }
 
+/** The app's event time range ("8:00 – 10:00 AM"): the start drops its day
+ * period, as the app's `timePattern(use24h, false)` does. */
 export function formatRange(start: number, end: number) {
-  return `${formatTime(start)} – ${formatTime(end)}`;
+  return `${formatTime(start).replace(/ [AP]M$/, "")} – ${formatTime(end)}`;
 }
+
+/** Width kept free on the left of every day column, as the app's
+ * EVENT_LEFT_GUTTER_PX, so an event card sits where it would in the app. */
+export const EVENT_LEFT_GUTTER_PX = 12;
 
 export function hourLabel(hour: number) {
   const period = hour >= 12 ? "pm" : "am";

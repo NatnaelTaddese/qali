@@ -47,7 +47,21 @@
   background-clip: text;
   -webkit-text-fill-color: transparent;
   color: transparent;
-  animation: chroma-sweep 1.6s ease-in-out forwards;
+  animation: chroma-sweep-sharp 1.6s ease-in-out forwards;
+}
+
+/* The shared `chroma-sweep` starts at blur(1px) so a heading revealed from
+ * transparent focuses in as it arrives. `.chroma-sweep-once` runs on text
+ * that is already on screen (the hero drum's last line), where that blur read
+ * as the line going soft the instant the sweep began, so it sweeps the
+ * gradient alone. */
+@keyframes chroma-sweep-sharp {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
 }
 
 .chroma-text-animate {

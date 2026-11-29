@@ -23,6 +23,10 @@ final class AppModel {
   /// The signed-in user's calendar data; nil while signed out.
   private(set) var calendarData: CalendarData?
   var signInError: String?
+  /// The last sign-in was refused because its Google account has no invite
+  /// (`invite_required`). The sign-in card swaps Continue with Google for the
+  /// waitlist until the user chooses to try a different account.
+  var inviteRequired = false
   /// The assistant's inspector is out beside the calendar; remembered
   /// across launches, as Messages remembers its layout.
   var assistantOpen = UserDefaults.standard.bool(forKey: "assistantOpen") {
@@ -71,7 +75,11 @@ final class AppModel {
       // touching the network, for looking at one in isolation.
       if let scene = UserDefaults.standard.string(forKey: "QaliScene") {
         switch scene {
-        case "signedOut": phase = .signedOut
+        case "signedOut":
+          phase = .signedOut
+          // `-QaliSignInState inviteRequired` opens the card as a refused
+          // sign-up leaves it, without a trip through Google.
+          inviteRequired = UserDefaults.standard.string(forKey: "QaliSignInState") == "inviteRequired"
         case "signedIn":
           let data = CalendarData(client: convex)
           calendarData = data
@@ -103,8 +111,23 @@ final class AppModel {
     if case .failure(let error) = await convex.login() {
       // Closing the Google window is not an error worth showing.
       if case AuthError.cancelled = error { return }
+      // No invite: not a failure to report but a state, with the waitlist.
+      if case AuthError.callback(AuthError.inviteRequired) = error {
+        inviteRequired = true
+        return
+      }
       signInError = error.localizedDescription
     }
+  }
+
+  /// Puts a Gmail address on the waitlist (the public mutation the web's
+  /// forms call; it needs no session). Idempotent: an address already on the
+  /// list succeeds without a second row.
+  func joinWaitlist(email: String) async throws {
+    let _: String? = try await convex.mutation(
+      "domains/marketing/mutations:join",
+      with: ["email": email, "source": "mac"]
+    )
   }
 
   /// Calls off a sign-in that is waiting on the browser.

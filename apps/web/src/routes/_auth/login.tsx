@@ -9,9 +9,21 @@ import { svg as googleSvg } from "thesvg/google";
 import { CalendarBackdrop } from "@/components/booking/calendar-backdrop";
 import { authClient } from "@/lib/auth-client";
 
+type LoginSearch = {
+  /** Better Auth's OAuth callback returns here with `?error=<code>` when it
+   * refused the sign-in, e.g. `invite_required` for a Google account that has
+   * no qali account and no invite. */
+  error?: string;
+};
+
 export const Route = createFileRoute("/_auth/login")({
+  validateSearch: (search: Record<string, unknown>): LoginSearch =>
+    typeof search.error === "string" ? { error: search.error } : {},
   component: LoginComponent,
 });
+
+/** Must match INVITE_REQUIRED in the backend's domains/access/model.ts. */
+const INVITE_REQUIRED = "invite_required";
 
 const googleIconSrc = `data:image/svg+xml,${encodeURIComponent(googleSvg)}`;
 
@@ -29,8 +41,34 @@ function GoogleIcon() {
   );
 }
 
+function SignInError({ code }: { code: string }) {
+  if (code === INVITE_REQUIRED) {
+    return (
+      <p role="alert" className="text-xs leading-snug text-muted-foreground">
+        <span className="font-medium text-foreground">
+          Qali is invite-only for now.
+        </span>{" "}
+        That Google account doesn&rsquo;t have an invite yet.{" "}
+        <a
+          href={`${MARKETING_URL}/#waitlist`}
+          className="underline underline-offset-2 transition-colors hover:text-link"
+        >
+          Join the waitlist
+        </a>{" "}
+        and we&rsquo;ll let you know when you can sign up.
+      </p>
+    );
+  }
+  return (
+    <p role="alert" className="text-xs leading-snug text-muted-foreground">
+      Sign-in didn&rsquo;t finish. Please try again.
+    </p>
+  );
+}
+
 function LoginComponent() {
   const [isLoading, setIsLoading] = useState(false);
+  const { error } = Route.useSearch();
 
   const handleGoogleSignIn = async () => {
     setIsLoading(true);
@@ -78,17 +116,20 @@ function LoginComponent() {
                 Sign in with Google to continue
               </p>
             </div>
-            <Button
-              variant="default"
-              size="lg"
-              className="w-full rounded-xl"
-              disabled={isLoading}
-              aria-busy={isLoading}
-              onClick={handleGoogleSignIn}
-            >
-              {isLoading ? <Spinner /> : <GoogleIcon />}
-              {isLoading ? "Redirecting…" : "Continue with Google"}
-            </Button>
+            <div className="flex flex-col gap-3">
+              <Button
+                variant="default"
+                size="lg"
+                className="w-full rounded-xl"
+                disabled={isLoading}
+                aria-busy={isLoading}
+                onClick={handleGoogleSignIn}
+              >
+                {isLoading ? <Spinner /> : <GoogleIcon />}
+                {isLoading ? "Redirecting…" : "Continue with Google"}
+              </Button>
+              {error && !isLoading ? <SignInError code={error} /> : null}
+            </div>
           </div>
         </div>
 

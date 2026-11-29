@@ -21,7 +21,7 @@ const USER_DATA_POLICY_URL =
 
 function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="November 23, 2026">
+    <LegalPage title="Privacy Policy" updated="November 30, 2026">
       <p>
         qali (&ldquo;qali,&rdquo; &ldquo;we,&rdquo; &ldquo;us&rdquo;) is a
         scheduling and planning app for Google Calendar, available on the web
@@ -112,6 +112,11 @@ function PrivacyPage() {
           <li>
             <strong>Waitlist.</strong> If you join the waitlist on our website,
             the email address you submit.
+          </li>
+          <li>
+            <strong>Invites.</strong> While sign-up is invite-only, the email
+            address we invite, whether we emailed the invite, and when it is
+            used.
           </li>
           <li>
             <strong>Operational logs.</strong> Our hosting providers keep
@@ -241,6 +246,11 @@ function PrivacyPage() {
             <strong>Cloudflare</strong> — hosts our website and web app.
           </li>
           <li>
+            <strong>Resend</strong> — sends the invite email when we invite you
+            to qali. It receives your email address and the message, and we
+            clear our copy of sent emails after seven days.
+          </li>
+          <li>
             <strong>Fireworks AI</strong> — our AI model provider, which receives
             request context only when you use the assistant, and retains none of
             it (see above).
@@ -362,7 +372,7 @@ function PrivacyPage() {
             tokens, your sessions, and everything qali holds for you — events,
             calendars, contacts, the people directory, booking pages and
             requests, assistant conversations, reminders, notifications,
-            preferences, and any waitlist entry. This happens straight away
+            preferences, and any waitlist entry or invite. This happens straight away
             and can&rsquo;t be undone; you are signed out when it finishes.
           </li>
           <li>

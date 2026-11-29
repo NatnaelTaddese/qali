@@ -1,5 +1,6 @@
 import { defineSchema } from "convex/server";
 
+import { accessTables } from "./domains/access/tables";
 import { assistantTables } from "./domains/assistant/tables";
 import { bookingTables } from "./domains/booking/tables";
 import {
@@ -30,4 +31,5 @@ export default defineSchema({
   ...calendarOperationTables,
   ...pushTables,
   ...reminderTables,
+  ...accessTables,
 });

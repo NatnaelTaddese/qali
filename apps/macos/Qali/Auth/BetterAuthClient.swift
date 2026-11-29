@@ -26,6 +26,10 @@ enum AuthError: LocalizedError {
     case .browserUnavailable: "Couldn't open the Google sign-in window."
     case .notSignedIn: "You're not signed in."
     case .server(let status, let message): message ?? "The server returned \(status)."
+    // The backend's invite-only gate (INVITE_REQUIRED in
+    // packages/backend/convex/domains/access/model.ts).
+    case .callback("invite_required"):
+      "Qali is invite-only for now, and that Google account doesn't have an invite yet. Join the waitlist at myqali.com to hear when you can sign up."
     case .callback(let code): "Sign-in failed (\(code))."
     case .malformedResponse: "The server sent an unexpected response."
     }

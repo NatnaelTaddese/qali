@@ -23,6 +23,13 @@ export const env = createEnv({
     // be set on every deployment that should push.
     VAPID_PUBLIC_KEY: z.string().min(1).optional(),
     VAPID_PRIVATE_KEY: z.string().min(1).optional(),
+    // Invite-only sign-up switch. Unset (or anything but "true") means only
+    // emails in `signupInvites` can create an account; "true" lets anyone in
+    // again. Existing users can always sign in either way.
+    SIGNUPS_OPEN: z.enum(["true", "false"]).optional(),
+    // Resend, for transactional email (sign-up invites). Optional: without it
+    // invites are still recorded, just not emailed.
+    RESEND_API_KEY: z.string().min(1).optional(),
     VAPID_SUBJECT: z
       .string()
       .regex(/^(mailto:|https:)/, "VAPID_SUBJECT must be a mailto: or https: URL")

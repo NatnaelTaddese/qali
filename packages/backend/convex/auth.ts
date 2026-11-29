@@ -1,14 +1,20 @@
 import { expo } from "@better-auth/expo";
 import { createClient, type GenericCtx } from "@convex-dev/better-auth";
+import { isRunMutationCtx } from "@convex-dev/better-auth/utils";
 import { convex, crossDomain } from "@convex-dev/better-auth/plugins";
-import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import {
+  APIError,
+  createAuthMiddleware,
+  getSessionFromCtx,
+} from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
 
 import { env } from "@qali/env/server";
 
-import { components } from "./_generated/api";
+import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
 import authConfig from "./auth.config";
+import { INVITE_REQUIRED, signupsOpen } from "./domains/access/model";
 import { nativeLinkForwardURL } from "./shared/nativeLinkCallback";
 
 const siteUrl = env.SITE_URL;
@@ -112,6 +118,40 @@ function createAuth(ctx: GenericCtx<DataModel>) {
     // a session into a durable, session-independent Google refresh token.
     disabledPaths: ["/refresh-token", "/get-access-token", "/account-info"],
     hooks: { before: bindLinkCallbackToSession },
+    // Invite-only sign-up. Better Auth creates a user only when an OAuth
+    // callback matches no existing account, so this gate never touches a
+    // current user signing in, nor a linked second Google account (linking
+    // creates an account row, not a user). Throwing an APIError makes the
+    // callback redirect to the flow's errorCallbackURL with
+    // `?error=invite_required` and write nothing; its tokens are dropped.
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            if (signupsOpen(env.SIGNUPS_OPEN)) return;
+            const invited: boolean = await ctx.runQuery(
+              internal.domains.access.invites.isInvited,
+              { email: user.email },
+            );
+            if (!invited) {
+              throw new APIError("FORBIDDEN", { message: INVITE_REQUIRED });
+            }
+          },
+          after: async (user) => {
+            if (!isRunMutationCtx(ctx)) return;
+            try {
+              await ctx.runMutation(
+                internal.domains.access.invites.markAccepted,
+                { email: user.email, userId: user.id },
+              );
+            } catch (error) {
+              // Bookkeeping only; the account already exists.
+              console.error("Couldn't mark the sign-up invite accepted", error);
+            }
+          },
+        },
+      },
+    },
     account: {
       // Refresh tokens outlive sessions and are only revocable from Google's
       // side; encrypt them at rest so a dashboard view, snapshot export or

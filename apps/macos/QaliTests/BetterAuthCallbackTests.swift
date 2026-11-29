@@ -56,4 +56,13 @@ struct BetterAuthCallbackTests {
     #expect(BetterAuthClient.linkOutcome(URL(string: "qali:///link-callback/..%2Fsign-out?state=s")!) == .unexpected)
     #expect(BetterAuthClient.linkOutcome(URL(string: "qali:///link-callback/?state=s")!) == .unexpected)
   }
+
+  /// The backend refuses a new account without an invite with this code
+  /// (`qali:///sign-in?error=invite_required`); it gets its own message.
+  @Test func inviteRequiredExplainsItself() {
+    let refused = URL(string: "qali:///sign-in?error=invite_required")!
+    #expect(BetterAuthClient.callbackParameters(refused)["error"] == "invite_required")
+    #expect(AuthError.callback("invite_required").errorDescription?.contains("invite-only") == true)
+    #expect(AuthError.callback("other").errorDescription == "Sign-in failed (other).")
+  }
 }

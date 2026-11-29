@@ -56,10 +56,17 @@ export function DrumHeadline({
           )}
           style={{ height: `${preview ? 2 * LINE : LINE}em` }}
         >
+          {/* Spun with `top`, not a transform. A transform puts the text on
+              its own layer at whatever offset the em math lands on — 7.8em
+              at the hero's 52.5px is -409.5px, half a pixel off the grid —
+              so the line rested visibly soft until the settled class
+              repainted it, then snapped sharp. Laid out instead, the text is
+              painted on whole pixels throughout, and the drum is a single
+              absolutely placed span, so the per-frame layout is trivial. */}
           <motion.span
-            className="block"
-            initial={{ y: reduce ? end : "0em" }}
-            animate={{ y: end }}
+            className="relative block"
+            initial={{ top: reduce ? end : "0em" }}
+            animate={{ top: end }}
             transition={{ duration: reduce ? 0 : 2.4, delay, ease: [0.7, 0, 0.25, 1] }}
             onAnimationComplete={() => setSettled(true)}
           >

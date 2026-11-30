@@ -101,6 +101,9 @@ export function inviteEmail(
   // dark one. Clients without dark-mode CSS keep the white.
   const appleLight = escapeHtml(`${assetOrigin}/email/apple-white.png`);
   const appleDark = escapeHtml(`${assetOrigin}/email/apple-dark.png`);
+  // The heading in Fraunces (see the <h1>), 291x34 at 3x.
+  const headingInk = escapeHtml(`${assetOrigin}/email/heading-ink.png`);
+  const headingLight = escapeHtml(`${assetOrigin}/email/heading-light.png`);
   const safeDiscordUrl = escapeHtml(discordUrl);
   const safePreheader = escapeHtml(preheader);
 
@@ -112,6 +115,18 @@ export function inviteEmail(
     <meta name="color-scheme" content="light dark" />
     <meta name="supported-color-schemes" content="light dark" />
     <title>${subject}</title>
+    <!-- Gmail's apps ignore prefers-color-scheme and invert colours
+         themselves in dark mode: the black button turns white but the white
+         logo image doesn't, and vanishes. \`u + .body\` matches only in Gmail
+         (it puts a <u> before the body's wrapper); there the logo is drawn
+         as the difference with the button behind it, so it's always the
+         button's opposite, and the heading likewise (see the <h1>). Its
+         own block, as Gmail drops a whole <style> it can't parse. -->
+    <style>
+      u + .body .q-apple-light { mix-blend-mode: difference; }
+      u + .body .q-heading-ink { display: none !important; }
+      u + .body .q-heading-light { display: block !important; mix-blend-mode: difference; }
+    </style>
     <style>
       @media (prefers-color-scheme: dark) {
         .q-page { background: ${DARK.page} !important; }
@@ -127,13 +142,15 @@ export function inviteEmail(
         .q-pill { border-color: #3a3a3a !important; color: ${DARK.muted} !important; }
         .q-apple-light { display: none !important; }
         .q-apple-dark { display: inline-block !important; }
+        .q-heading-ink { display: none !important; }
+        .q-heading-light { display: block !important; }
       }
       @media (max-width: 520px) {
         .q-surface-pad { padding: 28px 20px !important; }
       }
     </style>
   </head>
-  <body class="q-page" style="margin:0;padding:0;background:${LIGHT.page};">
+  <body class="body q-page" style="margin:0;padding:0;background:${LIGHT.page};">
     <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${safePreheader}</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="q-page" style="background:${LIGHT.page};">
       <tr>
@@ -148,7 +165,14 @@ export function inviteEmail(
                     <td class="q-pill" style="border:1px solid ${LIGHT.hairline};border-radius:999px;padding:4px 10px;font-family:${SANS};font-size:12px;line-height:1;font-weight:500;color:${LIGHT.muted};">Free while in testing</td>
                   </tr>
                 </table>
-                <h1 class="q-ink" style="margin:12px 0 6px;font-family:${SERIF};font-size:28px;line-height:1.2;font-weight:700;color:${LIGHT.ink};">You&rsquo;re invited to Qali</h1>
+                <!-- The heading is a picture of itself in Fraunces: no mail
+                     client loads web fonts everywhere, Gmail none at all. Dark
+                     ink by default, the light one for the dark palette, and in
+                     Gmail the light one drawn as a difference with the card,
+                     which comes out dark on its light card and light on its
+                     inverted dark one. The alt text, styled, stands in while
+                     images are off. -->
+                <h1 class="q-ink" style="margin:12px 0 6px;font-family:${SERIF};font-size:28px;line-height:34px;font-weight:700;color:${LIGHT.ink};"><img src="${headingInk}" width="291" height="34" alt="You&rsquo;re invited to Qali" class="q-heading-ink" style="display:block;max-width:100%;height:auto;border:0;font-family:${SERIF};font-size:28px;line-height:34px;font-weight:700;color:${LIGHT.ink};" /><img src="${headingLight}" width="291" height="34" alt="You&rsquo;re invited to Qali" class="q-heading-light" style="display:none;max-width:100%;height:auto;border:0;mso-hide:all;" /></h1>
                 <p class="q-muted" style="margin:0 0 24px;font-size:15px;line-height:1.55;color:${LIGHT.muted};">One calendar for all of your time: every Google calendar, booking link and reminder in a single week, on the web and on your Mac.</p>
 
                 <!-- The login card: the event-6 tint with a 3px rail inset 10px

@@ -22,6 +22,18 @@ describe("inviteEmail", () => {
     expect(mail.text).not.toContain("https://app.example.com/login");
   });
 
+  test("draws the heading in Fraunces as an image, with the words as its alt", () => {
+    const mail = inviteEmail("jane@example.com", "https://app.example.com/login");
+    expect(mail.html).toContain('src="https://app.example.com/email/heading-ink.png"');
+    expect(mail.html).toContain('src="https://app.example.com/email/heading-light.png"');
+    expect(mail.html).toContain('alt="You&rsquo;re invited to Qali"');
+    // Gmail's dark mode inverts colours but not images: there the light
+    // heading and the logo are blended against what's behind them.
+    expect(mail.html).toContain("u + .body .q-heading-light");
+    expect(mail.html).toContain("u + .body .q-apple-light { mix-blend-mode: difference; }");
+    expect(mail.html).toContain('<body class="body q-page"');
+  });
+
   test("escapes the address in the HTML body", () => {
     const mail = inviteEmail('"><script>@x.com', "https://app.example.com/login");
     expect(mail.html).not.toContain("<script>");

@@ -5,7 +5,7 @@
 # changing; the invite email points here rather than at GitHub directly.
 /download/mac https://github.com/NatnaelTaddese/qali/releases/latest/download/Qali-arm64.dmg 302
 
-# The Qali Discord, for testers' feature requests and bug reports. The invite
-# email links here rather than at the invite itself, so an expired invite can
-# be replaced in this one place.
-/discord https://discord.gg/FvEeJ4AUz 302
+# The Qali Discord, for testers' feature requests and bug reports, via a
+# non-expiring invite. The invite email links here rather than at the invite
+# itself, so the invite can still be replaced in this one place.
+/discord https://discord.gg/QgaP6uPWRn 302

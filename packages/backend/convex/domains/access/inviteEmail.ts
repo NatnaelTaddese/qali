@@ -169,12 +169,14 @@ export function inviteEmail(
                           </td>
                         </tr>
                       </table>
-                      <p class="q-muted" style="margin:14px 0 0;font-size:12px;line-height:1.5;color:${LIGHT.muted};">For Macs with Apple silicon on macOS 26.2 or later. If macOS blocks the first launch, open System Settings &rsaquo; Privacy &amp; Security and choose Open Anyway. After that, Qali updates itself.</p>
                     </td>
                   </tr>
                   <tr><td colspan="3" height="10" style="font-size:0;line-height:0;">&nbsp;</td></tr>
                 </table>
 
+                <!-- Install note, under the invite box rather than in it, so the
+                     box holds just the invitation and its button. -->
+                <p class="q-muted" style="margin:14px 0 0;font-size:12px;line-height:1.5;color:${LIGHT.muted};">For Macs with Apple silicon on macOS 26.2 or later. If macOS blocks the first launch, open System Settings &rsaquo; Privacy &amp; Security and choose Open Anyway. After that, Qali updates itself.</p>
                 <p class="q-muted" style="margin:24px 0 0;font-size:13px;line-height:1.55;color:${LIGHT.muted};">Qali is still in testing, so you may run into rough edges. Thank you for your interest, and for trying it this early.</p>
                 <p class="q-muted" style="margin:12px 0 0;font-size:13px;line-height:1.55;color:${LIGHT.muted};">Have a feature request or found a bug? <a class="q-ink" href="${safeDiscordUrl}" style="color:${LIGHT.ink};font-weight:600;text-decoration:underline;">Tell us on our Discord</a>.</p>
                 <p class="q-muted" style="margin:20px 0 0;font-size:13px;line-height:1.5;color:${LIGHT.muted};">See you there,<br />Qali</p>

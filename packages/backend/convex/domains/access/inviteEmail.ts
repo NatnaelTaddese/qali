@@ -82,7 +82,7 @@ export function inviteEmail(
     "",
     "For Macs with Apple silicon on macOS 26.2 or later. If macOS blocks the first launch, open System Settings > Privacy & Security and choose Open Anyway. After that, Qali updates itself.",
     "",
-    "Qali is still in testing, so you may run into rough edges. Thank you for your interest, and for trying it this early.",
+    "Qali is still in testing, and it's free while it is. You may run into rough edges along the way. Thank you for your interest, and for trying it this early.",
     "",
     `Have a feature request or found a bug? Tell us on our Discord: ${discordUrl}`,
     "",
@@ -145,7 +145,7 @@ export function inviteEmail(
                 <!-- The landing page's eyebrow pill, saying where Qali is. -->
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
                   <tr>
-                    <td class="q-pill" style="border:1px solid ${LIGHT.hairline};border-radius:999px;padding:4px 10px;font-family:${SANS};font-size:12px;line-height:1;font-weight:500;color:${LIGHT.muted};">In testing</td>
+                    <td class="q-pill" style="border:1px solid ${LIGHT.hairline};border-radius:999px;padding:4px 10px;font-family:${SANS};font-size:12px;line-height:1;font-weight:500;color:${LIGHT.muted};">Free while in testing</td>
                   </tr>
                 </table>
                 <h1 class="q-ink" style="margin:12px 0 6px;font-family:${SERIF};font-size:28px;line-height:1.2;font-weight:700;color:${LIGHT.ink};">You&rsquo;re invited to Qali</h1>
@@ -177,7 +177,7 @@ export function inviteEmail(
                 <!-- Install note, under the invite box rather than in it, so the
                      box holds just the invitation and its button. -->
                 <p class="q-muted" style="margin:14px 0 0;font-size:12px;line-height:1.5;color:${LIGHT.muted};">For Macs with Apple silicon on macOS 26.2 or later. If macOS blocks the first launch, open System Settings &rsaquo; Privacy &amp; Security and choose Open Anyway. After that, Qali updates itself.</p>
-                <p class="q-muted" style="margin:24px 0 0;font-size:13px;line-height:1.55;color:${LIGHT.muted};">Qali is still in testing, so you may run into rough edges. Thank you for your interest, and for trying it this early.</p>
+                <p class="q-muted" style="margin:24px 0 0;font-size:13px;line-height:1.55;color:${LIGHT.muted};">Qali is still in testing, and it&rsquo;s <strong class="q-ink" style="color:${LIGHT.ink};font-weight:600;">free</strong> while it is. You may run into rough edges along the way. Thank you for your interest, and for trying it this early.</p>
                 <p class="q-muted" style="margin:12px 0 0;font-size:13px;line-height:1.55;color:${LIGHT.muted};">Have a feature request or found a bug? <a class="q-ink" href="${safeDiscordUrl}" style="color:${LIGHT.ink};font-weight:600;text-decoration:underline;">Tell us on our Discord</a>.</p>
                 <p class="q-muted" style="margin:20px 0 0;font-size:13px;line-height:1.5;color:${LIGHT.muted};">See you there,<br />Qali</p>
               </td>

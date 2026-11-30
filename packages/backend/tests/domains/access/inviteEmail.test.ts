@@ -39,7 +39,8 @@ describe("inviteEmail", () => {
 
   test("says Qali is in testing, thanks the reader and points to Discord", () => {
     const mail = inviteEmail("jane@example.com", "https://app.example.com/login");
-    expect(mail.html).toContain(">In testing</td>");
+    expect(mail.html).toContain(">Free while in testing</td>");
+    expect(mail.text).toContain("it's free while it is");
     expect(mail.html).toContain("Thank you for your interest");
     expect(mail.html).toContain('href="https://myqali.com/discord"');
     expect(mail.text).toContain("Qali is still in testing");

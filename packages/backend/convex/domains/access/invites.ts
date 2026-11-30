@@ -8,6 +8,9 @@
  *   bunx convex run domains/access/invites:list
  *   bunx convex run domains/access/invites:revoke '{"email":"a@b.com"}'
  *
+ * or, to browse the waitlist and pick who to invite, `bun run invites`
+ * (`-- --prod` for production) in packages/backend: scripts/invites.ts.
+ *
  * Registered under `internal.domains.access.invites.*`. */
 
 import { v } from "convex/values";
@@ -247,5 +250,60 @@ export const list = internalQuery({
       notifiedAt,
       acceptedAt,
     }));
+  },
+});
+
+const vWaitlistStatus = v.union(
+  v.literal("waiting"),
+  v.literal("invited"),
+  v.literal("emailed"),
+  v.literal("joined"),
+);
+export type WaitlistStatus = typeof vWaitlistStatus.type;
+
+/** The waitlist, oldest first, each address once, with where its invite
+ * stands: `waiting` (no invite), `invited` (not emailed yet), `emailed`, or
+ * `joined` (an account was made with it). For `scripts/invites.ts`, the
+ * local picker; reads at most WAITLIST_SCAN_LIMIT waitlist rows. */
+export const waitlist = internalQuery({
+  args: {},
+  returns: v.array(
+    v.object({
+      email: v.string(),
+      source: v.optional(v.string()),
+      joinedAt: v.number(),
+      status: vWaitlistStatus,
+    }),
+  ),
+  handler: async (ctx) => {
+    const rows = await ctx.db
+      .query("waitlist")
+      .order("asc")
+      .take(WAITLIST_SCAN_LIMIT);
+    const seen = new Set<string>();
+    const out: Array<{
+      email: string;
+      source?: string;
+      joinedAt: number;
+      status: WaitlistStatus;
+    }> = [];
+    for (const row of rows) {
+      const email = normalizeSignupEmail(row.email);
+      if (seen.has(email) || !isPlausibleEmail(email)) continue;
+      seen.add(email);
+      const invite = await ctx.db
+        .query("signupInvites")
+        .withIndex("by_email", (q) => q.eq("email", email))
+        .first();
+      const status: WaitlistStatus = !invite
+        ? "waiting"
+        : invite.acceptedAt !== undefined
+          ? "joined"
+          : invite.notifiedAt !== undefined
+            ? "emailed"
+            : "invited";
+      out.push({ email, source: row.source, joinedAt: row.createdAt, status });
+    }
+    return out;
   },
 });

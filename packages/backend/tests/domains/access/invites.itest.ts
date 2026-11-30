@@ -148,4 +148,36 @@ describe("invite emails", () => {
     const waitlist = await t.run((ctx) => ctx.db.query("waitlist").collect());
     expect(waitlist).toHaveLength(3);
   });
+
+  test("waitlist lists each address once, oldest first, with its invite's state", async () => {
+    const t = setup();
+    await t.run(async (ctx) => {
+      const rows: Array<[string, string]> = [
+        ["waiting@example.com", "www"],
+        ["Silent@example.com", "web-login"],
+        ["emailed@example.com", "mac"],
+        ["joined@example.com", "www"],
+        // A repeat (case and spaces) and a malformed entry are dropped.
+        [" WAITING@example.com ", "mac"],
+        ["nope", "www"],
+      ];
+      for (const [email, source] of rows) {
+        await ctx.db.insert("waitlist", { email, source, createdAt: 1 });
+      }
+    });
+    await t.mutation(invites.invite, { emails: ["silent@example.com"] });
+    await t.mutation(invites.invite, {
+      emails: ["emailed@example.com", "joined@example.com"],
+      notify: true,
+    });
+    await t.mutation(invites.markAccepted, { email: "joined@example.com", userId: "u1" });
+
+    const rows = await t.query(invites.waitlist, {});
+    expect(rows.map(({ email, source, status }) => ({ email, source, status }))).toEqual([
+      { email: "waiting@example.com", source: "www", status: "waiting" },
+      { email: "silent@example.com", source: "web-login", status: "invited" },
+      { email: "emailed@example.com", source: "mac", status: "emailed" },
+      { email: "joined@example.com", source: "www", status: "joined" },
+    ]);
+  });
 });

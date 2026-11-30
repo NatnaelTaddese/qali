@@ -11,7 +11,8 @@
     "test:integration": "vitest run",
     "dev": "convex dev",
     "dev:setup": "convex dev --configure --until-success",
-    "deploy:prod": "convex deploy"
+    "deploy:prod": "convex deploy",
+    "invites": "bun scripts/invites.ts"
   },
   "dependencies": {
     "@better-auth/expo": "catalog:",

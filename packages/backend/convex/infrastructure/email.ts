@@ -20,7 +20,7 @@ export function resend(): Resend {
   });
 }
 
-export const EMAIL_FROM = "Qali <hello@myqali.com>";
+export const EMAIL_FROM = "Qali <updates@myqali.com>";
 
 /** Whether this deployment can send email. Callers skip the send (and say
  * so) rather than enqueue mail the component could never deliver. */

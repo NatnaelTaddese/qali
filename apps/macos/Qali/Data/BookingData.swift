@@ -261,13 +261,23 @@ final class BookingData {
     (AppConfig.webAppURL.host() ?? "") + "/"
   }
 
-  /// The availability of `slug` for the caller, or nil while it loads.
-  /// Pass nil to stop checking.
+  /// The slug `slugQuery` is asked about, so an answer is only ever read
+  /// for the name it was about.
+  private var checkedSlug: String?
+
+  /// Starts asking whether `slug` is free for the caller. Pass nil to stop.
   func checkSlug(_ slug: String?) {
+    checkedSlug = slug
     slugQuery.setArgs(slug.map { ["slug": $0] })
   }
 
-  var slugCheck: SlugCheck? { slugQuery.isLoading ? nil : slugQuery.value }
+  /// Whether `slug` is free, or nil while that is still being asked. A
+  /// form reads this in the same render it changes the name in, before its
+  /// `checkSlug` runs, so an answer for the previous name never counts.
+  func slugCheck(for slug: String) -> SlugCheck? {
+    guard slug == checkedSlug, !slugQuery.isLoading else { return nil }
+    return slugQuery.value
+  }
 
   // MARK: Saving the page
 

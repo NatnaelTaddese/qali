@@ -49,6 +49,13 @@ struct BookingPane: View {
       // Adopt a newer saved page only while the form is untouched.
       if draft == nil || draft == baseline { draft = next }
       baseline = next
+      #if DEBUG
+        // `-QaliBookingSlug <name>` types a link name into the form once it
+        // loads, so the availability line can be captured without input.
+        if let slug = UserDefaults.standard.string(forKey: "QaliBookingSlug"), draft?.slug != slug {
+          draft?.slug = slug
+        }
+      #endif
     }
     .onChange(of: slugToCheck, initial: true) { _, slug in booking.checkSlug(slug) }
     .onDisappear { booking.checkSlug(nil) }
@@ -75,7 +82,22 @@ struct BookingPane: View {
   }
 
   private var slugReady: Bool {
-    slugError(normalized) == nil && (slugUnchanged || booking.slugCheck?.available == true)
+    slugError(normalized) == nil && (slugUnchanged || slugCheck?.available == true)
+  }
+
+  /// What the server said about the name being typed, or nil while it's
+  /// still asking (or there's nothing to ask: see `slugToCheck`).
+  private var slugCheck: SlugCheck? {
+    slugToCheck.flatMap { booking.slugCheck(for: $0) }
+  }
+
+  /// Where a newly typed link name stands (see `slugDetail`).
+  private enum SlugStatus { case checking, available, taken }
+
+  private var slugStatus: SlugStatus? {
+    guard slugToCheck != nil else { return nil }
+    guard let check = slugCheck else { return .checking }
+    return check.available ? .available : .taken
   }
 
   /// Why Save can't run, in the host's terms (the web's
@@ -85,7 +107,7 @@ struct BookingPane: View {
     if draft.rules.isEmpty { return "Open at least one day" }
     if let problem = slugError(normalized) { return problem }
     if slugUnchanged { return nil }
-    guard let check = booking.slugCheck else { return "Checking that link name…" }
+    guard let check = slugCheck else { return "Checking that link name…" }
     return check.available ? nil : (check.reason ?? "That link name is taken")
   }
 
@@ -105,13 +127,17 @@ struct BookingPane: View {
             .labelsHidden()
         }
 
-        SettingsRow("Link name", detail: BookingData.publicPrefix + (normalized.isEmpty ? "your-name" : normalized)) {
+        SettingsRow {
           TextField("Link name", text: binding.slug, prompt: Text("your-name"))
             .textFieldStyle(.plain)
             .multilineTextAlignment(.trailing)
             .labelsHidden()
             .autocorrectionDisabled()
             .frame(maxWidth: 240)
+        } title: {
+          Text("Link name")
+        } detail: {
+          slugDetail
         }
 
         if let problem = slugProblem {
@@ -238,12 +264,25 @@ struct BookingPane: View {
     .overlay(alignment: .top) { Divider() }
   }
 
+  /// The Link name row's second line: the address, then, while a new name
+  /// is typed, whether it's free. There rather than beside the field, so the
+  /// right-aligned name doesn't shift as the mark comes and goes.
+  private var slugDetail: Text {
+    let url = Text(BookingData.publicPrefix + (normalized.isEmpty ? "your-name" : normalized))
+    switch slugStatus {
+    case .checking: return url + Text("  ·  Checking…")
+    case .available: return url + Text("  ·  ") + Text("Available").foregroundStyle(.green)
+    case .taken: return url + Text("  ·  ") + Text("Taken").foregroundStyle(.red)
+    case nil: return url
+    }
+  }
+
   /// A slug problem worth showing as it is typed: format rules once three
   /// characters are in, and a taken name once the server says so.
   private var slugProblem: String? {
     guard normalized.count >= 3 else { return nil }
     if let problem = slugError(normalized) { return problem }
-    if !slugUnchanged, let check = booking.slugCheck, !check.available {
+    if !slugUnchanged, let check = slugCheck, !check.available {
       return check.reason ?? "That link name is taken"
     }
     return nil

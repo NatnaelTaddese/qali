@@ -4,3 +4,8 @@
 # Qali-arm64.dmg (.github/workflows/macos-release.yml), so this link never needs
 # changing; the invite email points here rather than at GitHub directly.
 /download/mac https://github.com/NatnaelTaddese/qali/releases/latest/download/Qali-arm64.dmg 302
+
+# The Qali Discord, for testers' feature requests and bug reports. The invite
+# email links here rather than at the invite itself, so an expired invite can
+# be replaced in this one place.
+/discord https://discord.gg/FvEeJ4AUz 302

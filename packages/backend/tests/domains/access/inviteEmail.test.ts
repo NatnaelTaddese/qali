@@ -36,4 +36,15 @@ describe("inviteEmail", () => {
     );
     expect(mail.html).toContain('<meta name="color-scheme" content="light dark" />');
   });
+
+  test("says Qali is in testing, thanks the reader and points to Discord", () => {
+    const mail = inviteEmail("jane@example.com", "https://app.example.com/login");
+    expect(mail.html).toContain(">In testing</td>");
+    expect(mail.html).toContain("Thank you for your interest");
+    expect(mail.html).toContain('href="https://myqali.com/discord"');
+    expect(mail.text).toContain("Qali is still in testing");
+    expect(mail.text).toContain(
+      "Have a feature request or found a bug? Tell us on our Discord: https://myqali.com/discord",
+    );
+  });
 });

@@ -48,18 +48,25 @@ const SERIF = "Fraunces, Georgia, 'Times New Roman', serif";
  * so a link in an old email still fetches the current build. */
 export const MAC_DOWNLOAD_URL = "https://myqali.com/download/mac";
 
+/** Redirects to the Qali Discord invite (apps/www/public/_redirects), so the
+ * invite can be replaced (Discord invites can expire) without breaking the
+ * link in emails already sent. */
+export const DISCORD_URL = "https://myqali.com/discord";
+
 /**
  * @param email The invited address, as the invite stores it.
  * @param signInUrl The web app's login page; its origin serves the email's
  *   images (apps/web/public: the app icon and email/apple-*.png).
  * @param assetOrigin Where those images are served, if not that origin.
  * @param downloadUrl The newest Mac build.
+ * @param discordUrl Where testers send feature requests and bug reports.
  */
 export function inviteEmail(
   email: string,
   signInUrl: string,
   assetOrigin = new URL(signInUrl).origin,
   downloadUrl = MAC_DOWNLOAD_URL,
+  discordUrl = DISCORD_URL,
 ): InviteEmail {
   const subject = "You're invited to Qali";
   const preheader = `Your invite is ready. Download Qali for Mac and sign in with ${email}.`;
@@ -74,6 +81,10 @@ export function inviteEmail(
     `Then sign in with Google using ${email}, the address your invite is for.`,
     "",
     "For Macs with Apple silicon on macOS 26.2 or later. If macOS blocks the first launch, open System Settings > Privacy & Security and choose Open Anyway. After that, Qali updates itself.",
+    "",
+    "Qali is still in testing, so you may run into rough edges. Thank you for your interest, and for trying it this early.",
+    "",
+    `Have a feature request or found a bug? Tell us on our Discord: ${discordUrl}`,
     "",
     "See you there,",
     "Qali",
@@ -90,6 +101,7 @@ export function inviteEmail(
   // dark one. Clients without dark-mode CSS keep the white.
   const appleLight = escapeHtml(`${assetOrigin}/email/apple-white.png`);
   const appleDark = escapeHtml(`${assetOrigin}/email/apple-dark.png`);
+  const safeDiscordUrl = escapeHtml(discordUrl);
   const safePreheader = escapeHtml(preheader);
 
   const html = `<!doctype html>
@@ -112,6 +124,7 @@ export function inviteEmail(
         .q-link { color: ${DARK.muted} !important; }
         /* The icon's black tile would vanish into the dark card. */
         .q-icon { border-color: #3a3a3a !important; }
+        .q-pill { border-color: #3a3a3a !important; color: ${DARK.muted} !important; }
         .q-apple-light { display: none !important; }
         .q-apple-dark { display: inline-block !important; }
       }
@@ -129,7 +142,13 @@ export function inviteEmail(
             <tr>
               <td class="q-surface q-surface-pad" style="background:${LIGHT.surface};border:1px solid ${LIGHT.hairline};border-radius:20px;padding:36px 32px;font-family:${SANS};">
                 <img src="${iconUrl}" width="44" height="44" alt="Qali" class="q-icon" style="display:block;border:1px solid ${LIGHT.hairline};border-radius:11px;" />
-                <h1 class="q-ink" style="margin:24px 0 6px;font-family:${SERIF};font-size:28px;line-height:1.2;font-weight:700;color:${LIGHT.ink};">You&rsquo;re invited to Qali</h1>
+                <!-- The landing page's eyebrow pill, saying where Qali is. -->
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
+                  <tr>
+                    <td class="q-pill" style="border:1px solid ${LIGHT.hairline};border-radius:999px;padding:4px 10px;font-family:${SANS};font-size:12px;line-height:1;font-weight:500;color:${LIGHT.muted};">In testing</td>
+                  </tr>
+                </table>
+                <h1 class="q-ink" style="margin:12px 0 6px;font-family:${SERIF};font-size:28px;line-height:1.2;font-weight:700;color:${LIGHT.ink};">You&rsquo;re invited to Qali</h1>
                 <p class="q-muted" style="margin:0 0 24px;font-size:15px;line-height:1.55;color:${LIGHT.muted};">One calendar for all of your time: every Google calendar, booking link and reminder in a single week, on the web and on your Mac.</p>
 
                 <!-- The login card: the event-6 tint with a 3px rail inset 10px
@@ -156,6 +175,8 @@ export function inviteEmail(
                   <tr><td colspan="3" height="10" style="font-size:0;line-height:0;">&nbsp;</td></tr>
                 </table>
 
+                <p class="q-muted" style="margin:24px 0 0;font-size:13px;line-height:1.55;color:${LIGHT.muted};">Qali is still in testing, so you may run into rough edges. Thank you for your interest, and for trying it this early.</p>
+                <p class="q-muted" style="margin:12px 0 0;font-size:13px;line-height:1.55;color:${LIGHT.muted};">Have a feature request or found a bug? <a class="q-ink" href="${safeDiscordUrl}" style="color:${LIGHT.ink};font-weight:600;text-decoration:underline;">Tell us on our Discord</a>.</p>
                 <p class="q-muted" style="margin:20px 0 0;font-size:13px;line-height:1.5;color:${LIGHT.muted};">See you there,<br />Qali</p>
               </td>
             </tr>

@@ -47,7 +47,42 @@
   background-clip: text;
   -webkit-text-fill-color: transparent;
   color: transparent;
-  animation: chroma-sweep 1.6s ease-in-out forwards;
+  animation: chroma-sweep-sharp 1.6s ease-in-out forwards;
+}
+
+/* The hero drum's window (DrumHeadline without `preview`): its top and bottom
+ * edges fade by `--drum-fade` while the lines roll, and the fade narrows to
+ * nothing once the last line settles. Registered so the percentage
+ * interpolates; a gradient itself can't transition. */
+@property --drum-fade {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 25%;
+}
+
+.drum-window {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black var(--drum-fade),
+    black calc(100% - var(--drum-fade)),
+    transparent
+  );
+  transition: --drum-fade 0.5s ease-out;
+}
+
+/* The shared `chroma-sweep` starts at blur(1px) so a heading revealed from
+ * transparent focuses in as it arrives. `.chroma-sweep-once` runs on text
+ * that is already on screen (the hero drum's last line), where that blur read
+ * as the line going soft the instant the sweep began, so it sweeps the
+ * gradient alone. */
+@keyframes chroma-sweep-sharp {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
 }
 
 .chroma-text-animate {

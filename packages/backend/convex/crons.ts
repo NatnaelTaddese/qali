@@ -97,4 +97,11 @@ crons.interval(
   {},
 );
 
+crons.interval(
+  "prune sent emails",
+  { hours: 24 },
+  internal.jobs.maintenance.pruneSentEmails,
+  {},
+);
+
 export default crons;

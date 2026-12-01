@@ -31,23 +31,32 @@ struct SignInView: View {
       VStack(alignment: .leading, spacing: 3) {
         Text("Welcome to Qali")
           .font(.display(TextSize.xl2, .bold))
-        Text("Sign in with Google to continue")
+        Text(model.inviteRequired ? "Join the waitlist to get an invite" : "Sign in with Google to continue")
           .font(.sans(TextSize.xs))
           .foregroundStyle(Palette.mutedForeground)
+          .contentTransition(.opacity)
       }
-      VStack(alignment: .leading, spacing: 10) {
-        signInButton
-        if model.isSigningIn {
-          cancelButton
-            .transition(.opacity)
+      if model.inviteRequired {
+        // A refused sign-up: the waitlist instead of the sign-in button, as
+        // on the web login card.
+        InviteWaitlist()
+          .transition(.opacity)
+      } else {
+        VStack(alignment: .leading, spacing: 10) {
+          signInButton
+          if model.isSigningIn {
+            cancelButton
+              .transition(.opacity)
+          }
+          if let error = model.signInError {
+            Text(error)
+              .font(.sans(TextSize.xs))
+              .foregroundStyle(Palette.destructive)
+              .fixedSize(horizontal: false, vertical: true)
+              .transition(.opacity)
+          }
         }
-        if let error = model.signInError {
-          Text(error)
-            .font(.sans(TextSize.xs))
-            .foregroundStyle(Palette.destructive)
-            .fixedSize(horizontal: false, vertical: true)
-            .transition(.opacity)
-        }
+        .transition(.opacity)
       }
     }
     .padding(EdgeInsets(top: 24, leading: 26, bottom: 20, trailing: 20))
@@ -61,6 +70,7 @@ struct SignInView: View {
     }
     .glassEffect(.regular.tint(Palette.event(6).opacity(0.22)), in: cardShape)
     .animation(.easeInOut(duration: 0.2), value: model.signInError)
+    .animation(.easeInOut(duration: 0.2), value: model.inviteRequired)
     .animation(.easeInOut(duration: 0.2), value: model.isSigningIn)
   }
 

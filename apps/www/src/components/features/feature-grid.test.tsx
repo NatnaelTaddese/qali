@@ -17,27 +17,31 @@ describe("FeatureGrid", () => {
 
   test("lays the cells out as a ten-column bento on large screens", () => {
     expect(html).toContain("lg:grid-cols-10");
-    expect(html).toContain("lg:col-span-6 lg:col-start-1 lg:row-start-1");
-    expect(html).toContain("lg:col-span-4 lg:col-start-7 lg:row-start-1");
+    // Row 1: accounts beside booking. Row 2: painting, full width.
+    // Row 3: the assistant beside the proposal.
+    expect(html).toContain("lg:col-span-4 lg:col-start-1 lg:row-start-1");
+    expect(html).toContain("lg:col-span-6 lg:col-start-5 lg:row-start-1");
     expect(html).toContain("lg:col-span-10 lg:col-start-1 lg:row-start-2");
-    expect(html).toContain("lg:col-span-4 lg:col-start-1 lg:row-start-3");
-    expect(html).toContain("lg:col-span-6 lg:col-start-5 lg:row-start-3");
+    expect(html).toContain("lg:col-span-6 lg:col-start-1 lg:row-start-3");
+    expect(html).toContain("lg:col-span-4 lg:col-start-7 lg:row-start-3");
   });
 
   test("keeps the assistant's prompt chips live and the rest decorative", () => {
     // Three prompt chips; the Reset button only appears after a click.
     expect(html.match(/<button/g)?.length).toBe(3);
     expect(html).toContain("Move Focus block to the morning");
-    // Each cell's scene wrapper is its article's first child. The assistant's
-    // (first in DOM order) stays in the accessibility tree; the other four are
-    // decorative.
-    const wrappers = [...html.matchAll(/<article[^>]*>\s*<div([^>]*)>/g)].map(
-      (m) => m[1],
-    );
-    expect(wrappers).toHaveLength(5);
-    expect(wrappers[0]).not.toContain("aria-hidden");
-    for (const attrs of wrappers.slice(1)) {
-      expect(attrs).toContain('aria-hidden="true"');
+    // Each cell's scene wrapper is its article's first child. Only the
+    // assistant's (the cell holding the prompt chips) stays in the
+    // accessibility tree; the other four are decorative.
+    const cells = [
+      ...html.matchAll(/<article[^>]*>\s*<div([^>]*)>([\s\S]*?)<\/article>/g),
+    ].map((m) => ({ attrs: m[1], body: m[2] }));
+    expect(cells).toHaveLength(5);
+    const live = cells.filter((cell) => !cell.attrs.includes("aria-hidden"));
+    expect(live).toHaveLength(1);
+    expect(live[0].body).toContain("Move Focus block to the morning");
+    for (const cell of cells) {
+      if (cell !== live[0]) expect(cell.attrs).toContain('aria-hidden="true"');
     }
   });
 

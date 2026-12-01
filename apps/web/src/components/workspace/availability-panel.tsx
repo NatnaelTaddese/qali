@@ -604,9 +604,23 @@ function AvailabilityForm({
                   />
                 </Button>
               </div>
-              {normalized.length >= 3 && check && !check.available && (
-                <p className="px-3 text-xs text-destructive">{check.reason}</p>
-              )}
+              {/* Where a newly typed name stands, as the Mac's Link name row
+                  shows it; a saved name needs no line. */}
+              {normalized.length >= 3 &&
+                !slugUnchanged &&
+                (check === undefined ? (
+                  <p className="px-3 text-xs text-muted-foreground">
+                    Checking…
+                  </p>
+                ) : check.available ? (
+                  <p className="px-3 text-xs text-emerald-600 dark:text-emerald-400">
+                    Available
+                  </p>
+                ) : (
+                  <p className="px-3 text-xs text-destructive">
+                    {check.reason ?? "That link name is taken"}
+                  </p>
+                ))}
             </div>
 
             <Input

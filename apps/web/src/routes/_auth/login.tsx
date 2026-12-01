@@ -1,17 +1,30 @@
 import { Button } from "@qali/ui/components/button";
 import { Spinner } from "@qali/ui/components/spinner";
 import { cn } from "@qali/ui/lib/utils";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { svg as googleSvg } from "thesvg/google";
 
+import { JoinWaitlist } from "@/components/auth/join-waitlist";
 import { CalendarBackdrop } from "@/components/booking/calendar-backdrop";
 import { authClient } from "@/lib/auth-client";
 
+type LoginSearch = {
+  /** Better Auth's OAuth callback returns here with `?error=<code>` when it
+   * refused the sign-in, e.g. `invite_required` for a Google account that has
+   * no qali account and no invite. */
+  error?: string;
+};
+
 export const Route = createFileRoute("/_auth/login")({
+  validateSearch: (search: Record<string, unknown>): LoginSearch =>
+    typeof search.error === "string" ? { error: search.error } : {},
   component: LoginComponent,
 });
+
+/** Must match INVITE_REQUIRED in the backend's domains/access/model.ts. */
+const INVITE_REQUIRED = "invite_required";
 
 const googleIconSrc = `data:image/svg+xml,${encodeURIComponent(googleSvg)}`;
 
@@ -29,8 +42,41 @@ function GoogleIcon() {
   );
 }
 
+function SignInError({ code }: { code: string }) {
+  if (code === INVITE_REQUIRED) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p role="alert" className="text-xs leading-snug text-muted-foreground">
+          <span className="font-medium text-foreground">
+            Qali is invite-only for now.
+          </span>{" "}
+          That Google account doesn&rsquo;t have an invite yet. Join the
+          waitlist and we&rsquo;ll email you when it does.
+        </p>
+        <JoinWaitlist />
+        <Link
+          to="/login"
+          search={{}}
+          className="self-start text-xs text-muted-foreground underline underline-offset-2 transition-colors hover:text-link"
+        >
+          Use a different Google account
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <p role="alert" className="text-xs leading-snug text-muted-foreground">
+      Sign-in didn&rsquo;t finish. Please try again.
+    </p>
+  );
+}
+
 function LoginComponent() {
   const [isLoading, setIsLoading] = useState(false);
+  const { error } = Route.useSearch();
+  // A refused sign-up gets the waitlist instead of the sign-in button; the
+  // "different account" link clears the error to bring the button back.
+  const inviteRequired = error === INVITE_REQUIRED;
 
   const handleGoogleSignIn = async () => {
     setIsLoading(true);
@@ -75,20 +121,27 @@ function LoginComponent() {
                 Welcome to Qali
               </p>
               <p className="text-xs leading-tight text-muted-foreground">
-                Sign in with Google to continue
+                {inviteRequired
+                  ? "Join the waitlist to get an invite"
+                  : "Sign in with Google to continue"}
               </p>
             </div>
-            <Button
-              variant="default"
-              size="lg"
-              className="w-full rounded-xl"
-              disabled={isLoading}
-              aria-busy={isLoading}
-              onClick={handleGoogleSignIn}
-            >
-              {isLoading ? <Spinner /> : <GoogleIcon />}
-              {isLoading ? "Redirecting…" : "Continue with Google"}
-            </Button>
+            <div className="flex flex-col gap-3">
+              {inviteRequired ? null : (
+                <Button
+                  variant="default"
+                  size="lg"
+                  className="w-full rounded-xl"
+                  disabled={isLoading}
+                  aria-busy={isLoading}
+                  onClick={handleGoogleSignIn}
+                >
+                  {isLoading ? <Spinner /> : <GoogleIcon />}
+                  {isLoading ? "Redirecting…" : "Continue with Google"}
+                </Button>
+              )}
+              {error && !isLoading ? <SignInError code={error} /> : null}
+            </div>
           </div>
         </div>
 

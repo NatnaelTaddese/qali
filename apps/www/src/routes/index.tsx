@@ -1,15 +1,21 @@
 import { api } from "@qali/backend/convex/_generated/api";
+import { GMAIL_DOMAIN, toGmailAddress } from "@qali/domain/gmail";
 import { HalftoneCmyk } from "@paper-design/shaders-react";
 import { Button } from "@qali/ui/components/button";
-import { Input } from "@qali/ui/components/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+  InputGroupText,
+} from "@qali/ui/components/input-group";
 import { cn } from "@qali/ui/lib/utils";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
+import { ConvexError } from "convex/values";
 import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { CSSProperties } from "react";
-import { toast } from "sonner";
-import { z } from "zod";
 
 import { DrumHeadline } from "@/components/day/drum-headline";
 import { FeatureGrid } from "@/components/features/feature-grid";
@@ -204,7 +210,7 @@ function Hero() {
             style={{ "--hero-delay": "0.9s" } as CSSProperties}
           >
             <Button size="lg" onClick={() => scrollToId("waitlist")}>
-              Get early access
+              Request an invite
             </Button>
           </div>
         </div>
@@ -213,28 +219,38 @@ function Hero() {
   );
 }
 
-const emailSchema = z.string().email();
+const APP_LOGIN_URL = "https://calendar.myqali.com/login";
 
 function Waitlist() {
   const join = useMutation(api.domains.marketing.mutations.join);
-  const [email, setEmail] = useState("");
+  const inputId = useId();
+  const [username, setUsername] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [joined, setJoined] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [joinedAs, setJoinedAs] = useState<string | null>(null);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    const parsed = emailSchema.safeParse(email.trim());
-    if (!parsed.success) {
-      toast.error("Enter a valid email address.");
+    const parsed = toGmailAddress(username);
+    if ("error" in parsed) {
+      setError(parsed.error);
       return;
     }
+    setError(null);
     setSubmitting(true);
     try {
-      await join({ email: parsed.data, source: "www" });
-      setJoined(true);
-      toast.success("You're on the list — we'll be in touch.");
-    } catch {
-      toast.error("Something went wrong. Please try again.");
+      await join({ email: parsed.email, source: "www" });
+      setJoinedAs(parsed.email);
+    } catch (caught) {
+      const rateLimited =
+        caught instanceof ConvexError &&
+        (caught.data as { code?: string } | undefined)?.code ===
+          "WAITLIST_RATE_LIMIT";
+      setError(
+        rateLimited
+          ? "Too many requests right now. Please try again in a bit."
+          : "Something went wrong. Please try again.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -251,7 +267,7 @@ function Waitlist() {
     >
       <div className="mx-auto flex max-w-2xl flex-col items-center gap-4">
         <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground ring ring-black/10">
-          Early access
+          Invite-only
         </span>
         <h2
           ref={title.ref}
@@ -260,40 +276,91 @@ function Waitlist() {
             title.inView && "chroma-text-reveal",
           )}
         >
-          Get early access
+          Request an invite
         </h2>
         <p className="max-w-lg text-lg text-muted-foreground text-balance">
-          Join the waitlist and be the first to know when qali is ready.
+          qali is invite-only while we open the doors. Leave your Gmail and
+          we&rsquo;ll email your invite as soon as there&rsquo;s room.
         </p>
       </div>
-      {joined ? (
-        <p className="mt-8 text-sm font-medium text-foreground">
-          Thanks — you're on the list. 🎉
+      {joinedAs ? (
+        <p role="status" className="mt-8 max-w-md text-sm text-muted-foreground text-balance">
+          <span className="font-medium text-foreground">
+            You&rsquo;re on the list.
+          </span>{" "}
+          We&rsquo;ll email your invite to {joinedAs}.
         </p>
       ) : (
         <form
           onSubmit={handleSubmit}
-          className="mt-8 flex w-full max-w-md flex-col gap-3 sm:flex-row"
+          noValidate
+          className="mt-8 flex w-full max-w-md flex-col gap-2 text-left"
         >
-          <Input
-            type="email"
-            required
-            placeholder="you@example.com"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            aria-label="Email address"
-            className="h-11 flex-1"
-          />
-          <Button
-            type="submit"
-            size="lg"
-            disabled={submitting}
-            className="h-11 shrink-0"
+          <label htmlFor={inputId} className="sr-only">
+            Gmail username
+          </label>
+          {/* Button inside the field: the suffix has no vertical padding so it
+              can't outgrow the field, and its right inset matches the button's
+              top and bottom gap ((h-11 - h-9) / 2, minus the 1px border). */}
+          <InputGroup
+            className="h-11"
+            data-disabled={submitting || undefined}
           >
-            {submitting ? "Joining…" : "Join waitlist"}
-          </Button>
+            <InputGroupInput
+              id={inputId}
+              type="text"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="username"
+              value={username}
+              onChange={(event) => {
+                setUsername(event.target.value);
+                if (error) setError(null);
+              }}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `${inputId}-error` : undefined}
+              disabled={submitting}
+              className="pl-4 text-base md:text-base"
+            />
+            <InputGroupAddon
+              align="inline-end"
+              className="gap-2 py-0 pr-[calc(0.25rem-1px)] has-[>button]:mr-0"
+            >
+              <InputGroupText className="text-base">@{GMAIL_DOMAIN}</InputGroupText>
+              <InputGroupButton
+                type="submit"
+                variant="default"
+                size="sm"
+                className="h-9 rounded-3xl px-4"
+                disabled={submitting}
+                aria-busy={submitting}
+              >
+                {submitting ? "Sending…" : "Request invite"}
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
+          {error ? (
+            <p
+              id={`${inputId}-error`}
+              role="alert"
+              className="pl-4 text-sm text-destructive"
+            >
+              {error}
+            </p>
+          ) : null}
         </form>
       )}
+      <p className="mt-4 text-sm text-muted-foreground">
+        Already invited?{" "}
+        <a
+          href={APP_LOGIN_URL}
+          className="font-medium text-foreground underline underline-offset-4 transition-colors hover:text-foreground/70"
+        >
+          Sign in
+        </a>
+      </p>
     </section>
   );
 }

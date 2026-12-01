@@ -1,0 +1,11 @@
+# Cloudflare Workers static-assets redirects; the dev server ignores this file.
+#
+# The newest Mac disk image. Each release uploads it under the versionless name
+# Qali-arm64.dmg (.github/workflows/macos-release.yml), so this link never needs
+# changing; the invite email points here rather than at GitHub directly.
+/download/mac https://github.com/NatnaelTaddese/qali/releases/latest/download/Qali-arm64.dmg 302
+
+# The Qali Discord, for testers' feature requests and bug reports, via a
+# non-expiring invite. The invite email links here rather than at the invite
+# itself, so the invite can still be replaced in this one place.
+/discord https://discord.gg/QgaP6uPWRn 302

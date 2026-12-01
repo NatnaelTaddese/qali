@@ -40,7 +40,10 @@ const USER_KEYED = [
 ] as const satisfies readonly TableNames[];
 
 /** Keyed by email rather than user id; cleared via purgeUserData's `email`. */
-const EMAIL_KEYED = ["waitlist"] as const satisfies readonly TableNames[];
+const EMAIL_KEYED = [
+  "signupInvites",
+  "waitlist",
+] as const satisfies readonly TableNames[];
 
 /** Rows that belong to no user: public calendars shared across everyone, and
  * anonymous booking-request rate-limit counters (keyed by the *requester's*
@@ -230,6 +233,12 @@ async function seedUserRows(
     requestCount: 1,
   });
   await ctx.db.insert("waitlist", { email, createdAt: 1 });
+  await ctx.db.insert("signupInvites", {
+    email,
+    createdAt: 1,
+    acceptedAt: 2,
+    acceptedUserId: userId,
+  });
 }
 
 /** Every row in the app schema that still points at `userId` or `email`. */

@@ -48,13 +48,22 @@ export function DrumHeadline({
           aria-hidden
           className={cn(
             "absolute inset-x-0 top-0 overflow-hidden",
-            settled
-              ? preview && "[mask-image:linear-gradient(to_bottom,black_50%,transparent_50%)]"
-              : preview
-                ? "[mask-image:linear-gradient(to_bottom,black_45%,transparent)]"
-                : "[mask-image:linear-gradient(to_bottom,transparent,black_25%,black_75%,transparent)]",
+            preview
+              ? settled
+                ? "[mask-image:linear-gradient(to_bottom,black_50%,transparent_50%)]"
+                : "[mask-image:linear-gradient(to_bottom,black_45%,transparent)]"
+              : // Soft top and bottom edges while the lines roll through.
+                // On settle the fade narrows to nothing over a beat (see
+                // `.drum-window` in index.css) instead of the mask dropping
+                // in one frame, which popped the line's edges to full ink.
+                "drum-window",
           )}
-          style={{ height: `${preview ? 2 * LINE : LINE}em` }}
+          style={
+            {
+              height: `${preview ? 2 * LINE : LINE}em`,
+              ...(!preview && { "--drum-fade": settled ? "0%" : "25%" }),
+            } as CSSProperties
+          }
         >
           <motion.span
             className="block"

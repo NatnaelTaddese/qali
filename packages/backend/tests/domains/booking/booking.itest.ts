@@ -1244,10 +1244,13 @@ describe("anonymous request hardening", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       const cutoffSlot = Date.UTC(2026, 10, 20, 17, 30);
+      // Set the clock before seeding: like Convex, convex-test never runs a
+      // transaction earlier than the last commit, so moving time backwards
+      // after the seed would have no effect.
+      vi.setSystemTime(cutoffSlot - 2 * HOUR + 30_000);
       const t = convexTest(schema, modules);
       await seedPage(t, "notice-host", { minNoticeMinutes: 120 });
 
-      vi.setSystemTime(cutoffSlot - 2 * HOUR + 30_000);
       await request(t, "notice-host", { startMs: cutoffSlot });
       expect((await storedBooking(t))?.startMs).toBe(cutoffSlot);
 

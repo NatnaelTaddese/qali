@@ -20,12 +20,19 @@ enum AuthError: LocalizedError {
   case callback(String)
   case malformedResponse
 
+  /// The backend's invite-only refusal (INVITE_REQUIRED in
+  /// packages/backend/convex/domains/access/model.ts). The sign-in card shows
+  /// the waitlist for it rather than this description.
+  static let inviteRequired = "invite_required"
+
   var errorDescription: String? {
     switch self {
     case .cancelled: "Sign-in was cancelled."
     case .browserUnavailable: "Couldn't open the Google sign-in window."
     case .notSignedIn: "You're not signed in."
     case .server(let status, let message): message ?? "The server returned \(status)."
+    case .callback(Self.inviteRequired):
+      "Qali is invite-only for now, and that Google account doesn't have an invite yet. Join the waitlist at myqali.com to hear when you can sign up."
     case .callback(let code): "Sign-in failed (\(code))."
     case .malformedResponse: "The server sent an unexpected response."
     }

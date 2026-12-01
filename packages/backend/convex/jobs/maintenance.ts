@@ -1,8 +1,9 @@
 import { v } from "convex/values";
 
-import { internal } from "../_generated/api";
+import { components, internal } from "../_generated/api";
 import type { Id, TableNames } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
+import { normalizeSignupEmail } from "../domains/access/model";
 import { releasePersonSource } from "../domains/sync/engine";
 
 /**
@@ -200,6 +201,28 @@ export const pruneRateLimits = internalMutation({
 // Terminal write records only provide retry deduplication for a bounded window.
 // Pending/ambiguous rows and any operation backing a still-pending booking are
 // authority records rather than history and are never pruned.
+// Sent mail: the Resend component keeps every email it handled (recipient,
+// subject, body) until told to drop it. A week is enough to debug a delivery;
+// abandoned sends indicate a bug, so they're kept a little longer.
+const SENT_EMAIL_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const ABANDONED_EMAIL_RETENTION_MS = 28 * 24 * 60 * 60 * 1000;
+
+export const pruneSentEmails = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    await ctx.scheduler.runAfter(0, components.resend.lib.cleanupOldEmails, {
+      olderThan: SENT_EMAIL_RETENTION_MS,
+    });
+    await ctx.scheduler.runAfter(
+      0,
+      components.resend.lib.cleanupAbandonedEmails,
+      { olderThan: ABANDONED_EMAIL_RETENTION_MS },
+    );
+    return null;
+  },
+});
+
 export const pruneCalendarOperations = internalMutation({
   args: { cursor: v.optional(v.union(v.string(), v.null())) },
   returns: v.null(),
@@ -353,6 +376,17 @@ export const purgeUserData = internalMutation({
         .unique();
       if (row) {
         await ctx.db.delete(row._id);
+      }
+      // The sign-up invite holds the same address; an account deleted and
+      // started again needs a fresh invite.
+      const invites = await ctx.db
+        .query("signupInvites")
+        .withIndex("by_email", (q) =>
+          q.eq("email", normalizeSignupEmail(email)),
+        )
+        .collect();
+      for (const invite of invites) {
+        await ctx.db.delete(invite._id);
       }
     }
 

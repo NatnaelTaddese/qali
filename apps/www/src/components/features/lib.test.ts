@@ -27,8 +27,8 @@ describe("grid geometry", () => {
   });
 
   test("formats a range in 12-hour time", () => {
-    expect(formatRange(8 * 60, 10 * 60 + 30)).toBe("8:00 AM – 10:30 AM");
-    expect(formatRange(12 * 60, 13 * 60)).toBe("12:00 PM – 1:00 PM");
+    expect(formatRange(8 * 60, 10 * 60 + 30)).toBe("8:00 – 10:30 AM");
+    expect(formatRange(12 * 60, 13 * 60)).toBe("12:00 – 1:00 PM");
   });
 });
 

@@ -10,6 +10,10 @@
 
 import type * as auth from "../auth.js";
 import type * as crons from "../crons.js";
+import type * as domains_access_inviteEmail from "../domains/access/inviteEmail.js";
+import type * as domains_access_invites from "../domains/access/invites.js";
+import type * as domains_access_model from "../domains/access/model.js";
+import type * as domains_access_tables from "../domains/access/tables.js";
 import type * as domains_account_deletion from "../domains/account/deletion.js";
 import type * as domains_assistant_budget from "../domains/assistant/budget.js";
 import type * as domains_assistant_data from "../domains/assistant/data.js";
@@ -62,6 +66,7 @@ import type * as domains_sync_engine from "../domains/sync/engine.js";
 import type * as domains_sync_tables from "../domains/sync/tables.js";
 import type * as healthCheck from "../healthCheck.js";
 import type * as http from "../http.js";
+import type * as infrastructure_email from "../infrastructure/email.js";
 import type * as infrastructure_rateLimit from "../infrastructure/rateLimit.js";
 import type * as infrastructure_tables from "../infrastructure/tables.js";
 import type * as integrations_calendar_contacts from "../integrations/calendar/contacts.js";
@@ -92,6 +97,10 @@ import type {
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   crons: typeof crons;
+  "domains/access/inviteEmail": typeof domains_access_inviteEmail;
+  "domains/access/invites": typeof domains_access_invites;
+  "domains/access/model": typeof domains_access_model;
+  "domains/access/tables": typeof domains_access_tables;
   "domains/account/deletion": typeof domains_account_deletion;
   "domains/assistant/budget": typeof domains_assistant_budget;
   "domains/assistant/data": typeof domains_assistant_data;
@@ -144,6 +153,7 @@ declare const fullApi: ApiFromModules<{
   "domains/sync/tables": typeof domains_sync_tables;
   healthCheck: typeof healthCheck;
   http: typeof http;
+  "infrastructure/email": typeof infrastructure_email;
   "infrastructure/rateLimit": typeof infrastructure_rateLimit;
   "infrastructure/tables": typeof infrastructure_tables;
   "integrations/calendar/contacts": typeof integrations_calendar_contacts;
@@ -194,4 +204,5 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   betterAuth: import("@convex-dev/better-auth/_generated/component.js").ComponentApi<"betterAuth">;
+  resend: import("@convex-dev/resend/_generated/component.js").ComponentApi<"resend">;
 };

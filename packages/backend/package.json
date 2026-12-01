@@ -11,11 +11,13 @@
     "test:integration": "vitest run",
     "dev": "convex dev",
     "dev:setup": "convex dev --configure --until-success",
-    "deploy:prod": "convex deploy"
+    "deploy:prod": "convex deploy",
+    "invites": "bun scripts/invites.ts"
   },
   "dependencies": {
     "@better-auth/expo": "catalog:",
     "@convex-dev/better-auth": "catalog:",
+    "@convex-dev/resend": "^0.2.10",
     "@qali/domain": "workspace:*",
     "@qali/env": "workspace:*",
     "better-auth": "catalog:",
@@ -30,7 +32,7 @@
     "@qali/config": "workspace:*",
     "@types/node": "^24.3.0",
     "@types/web-push": "^3.6.4",
-    "convex-test": "0.0.54",
+    "convex-test": "0.0.75",
     "typescript": "catalog:",
     "vitest": "^4.1.10"
   }

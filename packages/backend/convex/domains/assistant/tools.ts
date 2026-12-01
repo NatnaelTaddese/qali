@@ -852,9 +852,9 @@ const confirmFirstField = z
   .optional()
   .describe(
     "Only matters in auto mode: true to have the user confirm this change " +
-      "even though it could be made straight away — when the request is " +
-      "ambiguous, you are guessing at a detail, it overlaps something already " +
-      "on the calendar, or the change is large.",
+      "even though it could be made straight away. Only for when you are " +
+      "guessing at a detail the user didn't give; never because the change " +
+      "covers several events or overlaps something already on the calendar.",
   );
 
 /** Auto mode's floor for a change to an existing event: only the user's own,

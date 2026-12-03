@@ -46,6 +46,31 @@ describe("sign-up invites", () => {
     ]);
   });
 
+  test("keeps a Gmail address as given for people, matching it without dots", async () => {
+    const t = convexTest(schema, modules);
+    const res = await t.mutation(invites.invite, {
+      emails: [" Jane.Doe@gmail.com", "janedoe@gmail.com"],
+    });
+    // One mailbox, one invite, named the way it was first given.
+    expect(res.invited).toEqual(["jane.doe@gmail.com"]);
+    expect((await t.query(invites.list, {})).map((row) => row.email)).toEqual([
+      "jane.doe@gmail.com",
+    ]);
+    expect(await t.query(invites.isInvited, { email: "janedoe@gmail.com" })).toBe(true);
+  });
+
+  test("an invite from before displayEmail learns the address as given", async () => {
+    const t = convexTest(schema, modules);
+    await t.run((ctx) =>
+      ctx.db.insert("signupInvites", { email: "janedoe@gmail.com", createdAt: 1 }),
+    );
+    const res = await t.mutation(invites.invite, { emails: ["jane.doe@gmail.com"] });
+    expect(res.alreadyInvited).toEqual(["jane.doe@gmail.com"]);
+    const rows = await t.run((ctx) => ctx.db.query("signupInvites").collect());
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.displayEmail).toBe("jane.doe@gmail.com");
+  });
+
   test("rejects a malformed address without inviting the rest", async () => {
     const t = convexTest(schema, modules);
     await expect(
@@ -154,6 +179,7 @@ describe("invite emails", () => {
     await t.run(async (ctx) => {
       const rows: Array<[string, string]> = [
         ["waiting@example.com", "www"],
+        ["Jane.Doe@gmail.com", "mac"],
         ["Silent@example.com", "web-login"],
         ["emailed@example.com", "mac"],
         ["joined@example.com", "www"],
@@ -175,6 +201,7 @@ describe("invite emails", () => {
     const rows = await t.query(invites.waitlist, {});
     expect(rows.map(({ email, source, status }) => ({ email, source, status }))).toEqual([
       { email: "waiting@example.com", source: "www", status: "waiting" },
+      { email: "jane.doe@gmail.com", source: "mac", status: "waiting" },
       { email: "silent@example.com", source: "web-login", status: "invited" },
       { email: "emailed@example.com", source: "mac", status: "emailed" },
       { email: "joined@example.com", source: "www", status: "joined" },

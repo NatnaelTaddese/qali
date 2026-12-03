@@ -12,6 +12,10 @@ export const accessTables = {
     // Stored through `normalizeSignupEmail`, so the lookup can't be missed by
     // case, whitespace, or Gmail's ignored dots and `+tags`.
     email: v.string(),
+    // The address as it was given (trimmed, lowercased, Gmail dots kept), for
+    // anything people read: the invite email, the picker. Unset on invites
+    // made before it existed; read `displayEmail ?? email`.
+    displayEmail: v.optional(v.string()),
     // Free-form operator note ("friend of X", "from waitlist").
     note: v.optional(v.string()),
     createdAt: v.number(),

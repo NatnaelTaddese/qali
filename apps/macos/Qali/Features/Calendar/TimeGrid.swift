@@ -227,6 +227,9 @@ struct TimeGrid: View {
             }
             .frame(height: GridMetrics.bottomRunout)
             .overlay { RailEdge() }
+            // The floating rail carries on below midnight and dissolves with
+            // the rest of the grid, over the collapsed rail's lines.
+            .overlay { RailPeekRunout(peek: railPeek) }
             .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
             .allowsHitTesting(false)
             }
@@ -257,6 +260,8 @@ struct TimeGrid: View {
             scroll.scrollTo(y: nowScrollY(hour: hour, viewport: proxy.size.height))
             #if DEBUG
               if UserDefaults.standard.double(forKey: "QaliOverscroll") != 0 { scroll.scrollTo(y: 0) }
+              // `-QaliScrollEnd YES` opens at the bottom, on the runout below midnight.
+              if UserDefaults.standard.bool(forKey: "QaliScrollEnd") { scroll.scrollTo(edge: .bottom) }
             #endif
           }
         }
@@ -856,6 +861,27 @@ private struct RailPeekBody: View {
       .environment(\.railWidth, width)
       .environment(\.railCollapsed, false)
       .railPeekPanel(width: width, area: .bodyPanel, peek: peek)
+    }
+  }
+}
+
+/// The floating rail's continuation into the room below midnight: its
+/// background, column lines, edge and shade, faded out by the runout's mask.
+private struct RailPeekRunout: View {
+  let peek: RailPeek
+
+  @AppStorage(ZoneRailPrefs.zones) private var raw = ""
+  @Environment(\.railCollapsed) private var collapsed
+
+  var body: some View {
+    let count = ZoneRailPrefs.zones(raw).count
+    if collapsed, peek.shown, count > 0 {
+      ZStack {
+        Palette.background
+        ZoneDividers()
+      }
+      .environment(\.railCollapsed, false)
+      .railPeekPanel(width: GridMetrics.gutter(zones: count), area: .bodyPanel, peek: peek)
     }
   }
 }

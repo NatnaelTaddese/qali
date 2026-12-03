@@ -48,19 +48,22 @@ enum ZoneRailPrefs {
 }
 
 extension GridMetrics {
-  /// The width of each other zone's column, left of the working zone's: the
-  /// same as the working zone's own, so the labels sit evenly apart.
-  static let zoneColumn: CGFloat = gutter
+  /// The width of each zone's column while the rail shows other zones, the
+  /// working zone's included, so the labels sit evenly apart: just room for a
+  /// bold "12am" beside the day badge and the sun or moon, and for the time
+  /// pill. Without other zones the gutter keeps the web's 64pt.
+  static let zoneColumn: CGFloat = 50
 
   /// What is left of the other zones while they are collapsed: a sliver of
   /// the nearest one's column, blurred, before the working zone's gutter.
   static let zoneSliver: CGFloat = 14
 
-  /// The whole rail: the working zone's gutter plus a column per other zone,
-  /// or the sliver in their place while they are collapsed.
+  /// The whole rail: the working zone's column plus a column per other zone,
+  /// or the sliver in their place while they are collapsed. Without other
+  /// zones, the plain gutter.
   static func gutter(zones: Int, collapsed: Bool = false) -> CGFloat {
     guard zones > 0 else { return gutter }
-    return gutter + (collapsed ? zoneSliver : zoneColumn * CGFloat(zones))
+    return zoneColumn + (collapsed ? zoneSliver : zoneColumn * CGFloat(zones))
   }
 }
 
@@ -224,7 +227,7 @@ struct ZoneRailHeader: View {
         ZoneRailCell(identifier: zone.identifier, detail: gmtLabel(zone), primary: true)
       }
       .zoneRailMenu()
-      .frame(width: GridMetrics.gutter)
+      .frame(width: GridMetrics.zoneColumn)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
   }
@@ -279,7 +282,7 @@ struct ZoneRailHeader: View {
           ZoneRailCell(identifier: zone.identifier, detail: gmtLabel(zone), primary: true)
         }
         .zoneRailMenu()
-        .frame(width: GridMetrics.gutter)
+        .frame(width: GridMetrics.zoneColumn)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -757,9 +760,8 @@ struct RailHoverReadout: View {
       // Labels near the pills give way to them: a band of background across
       // each column, short of the dividers on its edges.
       ForEach(0...others.count, id: \.self) { index in
-        let primary = index == others.count
         Palette.background
-          .frame(width: (primary ? GridMetrics.gutter : GridMetrics.zoneColumn) - 2, height: 40)
+          .frame(width: GridMetrics.zoneColumn - 2, height: 40)
           .offset(x: CGFloat(index) * GridMetrics.zoneColumn + 0.5, y: pillY - 20)
       }
       ForEach(Array(others.enumerated()), id: \.element.identifier) { index, other in
@@ -775,7 +777,7 @@ struct RailHoverReadout: View {
           .offset(x: CGFloat(index) * GridMetrics.zoneColumn, y: pillY - 9)
       }
       primaryPill(at: at, pattern: pattern)
-        .frame(width: GridMetrics.gutter - 6, height: 20, alignment: .trailing)
+        .frame(width: GridMetrics.zoneColumn - 6, height: 20, alignment: .trailing)
         .offset(x: CGFloat(others.count) * GridMetrics.zoneColumn, y: pillY - 10)
     }
   }
@@ -812,7 +814,7 @@ struct RailPeekHeader: View {
               .frame(width: GridMetrics.zoneColumn)
           }
           ZoneRailLabel(code: zoneCode(zone.identifier), detail: gmtLabel(zone), bright: true)
-            .frame(width: GridMetrics.gutter)
+            .frame(width: GridMetrics.zoneColumn)
         }
         .frame(height: GridMetrics.headerHeight)
         // Fading in down the header, from its top to the hours.

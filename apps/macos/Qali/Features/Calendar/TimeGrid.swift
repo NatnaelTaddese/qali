@@ -32,11 +32,14 @@ struct TimeGrid: View {
   /// The pointer over the hours, for the rail's readout; only the readout
   /// reads it.
   @State private var railHover = RailHover()
+  /// The collapsed rail floating out under the pointer.
+  @State private var railPeek = RailPeek()
   /// The hour body's row height and visible height, for scrolling to a time.
   @State private var body24 = (hour: CGFloat(0), viewport: CGFloat(0))
 
   @Environment(Island.self) private var island
   @Environment(\.railWidth) private var gutter
+  @Environment(\.railCollapsed) private var railCollapsed
 
   var body: some View {
     let zone = navigation.zone
@@ -65,7 +68,7 @@ struct TimeGrid: View {
         HeaderBand {
           VStack(spacing: 0) {
             HStack(spacing: 0) {
-              ZoneRailHeader(zone: zone, data: data).frame(width: gutter)
+              ZoneRailHeader(zone: zone, data: data, peek: railPeek, holdsHandle: height == 0).frame(width: gutter)
               StripTrack(scroller: scroller, geometry: track) {
                 HStack(spacing: 0) {
                   ForEach(Array(strip.enumerated()), id: \.element) { index, day in
@@ -93,7 +96,8 @@ struct TimeGrid: View {
               expanded: expanded,
               data: data,
               scroller: scroller,
-              track: track
+              track: track,
+              peek: railPeek
             ) {
               withAnimation(.snappy(duration: 0.2)) {
                 expanded.toggle()
@@ -118,6 +122,7 @@ struct TimeGrid: View {
             .allowsHitTesting(false)
           }
           .overlay { RailEdge(fadeIn: GridMetrics.headerDividerFade) }
+          .overlay { RailPeekHeader(zone: zone, peek: railPeek) }
         }
         .animation(.snappy(duration: 0.2), value: height)
         }
@@ -131,7 +136,7 @@ struct TimeGrid: View {
             ZStack(alignment: .topLeading) {
               HourLines(hour: hour)
               HourLabels(hour: hour, use24h: navigation.use24h)
-              ZoneRailColumns(hour: hour, day: days[0], navigation: navigation)
+              ZoneRailColumns(hour: hour, day: days[0], navigation: navigation, peek: railPeek)
               HStack(spacing: 0) {
                 Color.clear.frame(width: gutter)
                 StripTrack(scroller: scroller, geometry: track) {
@@ -197,12 +202,17 @@ struct TimeGrid: View {
                     .offset(y: -GridMetrics.overscrollRoom)
                 }
               NowMarker(hour: hour, navigation: navigation)
-              RailHoverReadout(hover: railHover, hour: hour, day: days[0], navigation: navigation)
+              RailPeekBody(peek: railPeek, hour: hour, day: days[0], navigation: navigation)
+              RailHoverReadout(hover: railHover, hour: hour, day: days[0], navigation: navigation, peek: railPeek)
             }
             .onContinuousHover { phase in
               switch phase {
-              case .active(let point): railHover.y = point.y
-              case .ended: railHover.y = nil
+              case .active(let point):
+                railHover.y = point.y
+                railPeek.pointerOverRail(hours: point.x < gutter)
+              case .ended:
+                railHover.y = nil
+                railPeek.pointerOverRail(hours: false)
               }
             }
             .frame(height: hour * 24)
@@ -217,6 +227,9 @@ struct TimeGrid: View {
             }
             .frame(height: GridMetrics.bottomRunout)
             .overlay { RailEdge() }
+            // The floating rail carries on below midnight and dissolves with
+            // the rest of the grid, over the collapsed rail's lines.
+            .overlay { RailPeekRunout(peek: railPeek) }
             .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
             .allowsHitTesting(false)
             }
@@ -247,6 +260,8 @@ struct TimeGrid: View {
             scroll.scrollTo(y: nowScrollY(hour: hour, viewport: proxy.size.height))
             #if DEBUG
               if UserDefaults.standard.double(forKey: "QaliOverscroll") != 0 { scroll.scrollTo(y: 0) }
+              // `-QaliScrollEnd YES` opens at the bottom, on the runout below midnight.
+              if UserDefaults.standard.bool(forKey: "QaliScrollEnd") { scroll.scrollTo(edge: .bottom) }
             #endif
           }
         }
@@ -264,6 +279,9 @@ struct TimeGrid: View {
       }
       .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { hoursScroll.left = $0 }
     }
+    // Collapsed or opened, by hand, a shortcut or the window's width: no
+    // floating rail left over from before.
+    .onChange(of: railCollapsed) { railPeek.dismiss() }
     .onChange(of: navigation.view, initial: true) { _, view in
       scroller.isEnabled = view != .month
       scroller.maxFlingDays = view == .day ? 7 : 14
@@ -590,6 +608,8 @@ private struct AllDayBand: View {
   let data: CalendarData
   let scroller: StripScroller
   let track: StripGeometry
+  /// For the rail's collapse handle, level with the expand toggle.
+  let peek: RailPeek
   let toggle: () -> Void
 
   var body: some View {
@@ -613,6 +633,15 @@ private struct AllDayBand: View {
         }
       }
       .frame(width: gutter, alignment: .topLeading)
+      // The rail's collapse handle, on the toggle's row at the rail's leading edge.
+      .overlay(alignment: .topLeading) {
+        RailCollapseHandle(peek: peek)
+          .padding(.top, allDayBandPadding + (allDayEventHeight - 16) / 2)
+          .padding(.leading, 5)
+      }
+      .frame(maxHeight: .infinity, alignment: .top)
+      .contentShape(.rect)
+      .onHover { peek.pointerOverRail(band: $0) }
       // Above the strip, so the toggle stays the rail's to click.
       .zIndex(1)
 
@@ -802,6 +831,58 @@ private struct RailEdge: View {
     }
     .allowsHitTesting(false)
     .accessibilityHidden(true)
+  }
+}
+
+/// The full rail floating out over the hours while the zones are collapsed
+/// and the pointer is on the sliver (`RailPeek`): every zone's column and the
+/// working zone's hours and time pill, as expanded, over the day columns,
+/// which keep their widths. Clicking it pins the rail open.
+private struct RailPeekBody: View {
+  let peek: RailPeek
+  let hour: CGFloat
+  let day: Date
+  let navigation: CalendarNavigation
+
+  @AppStorage(ZoneRailPrefs.zones) private var raw = ""
+  @Environment(\.railCollapsed) private var collapsed
+
+  var body: some View {
+    let count = ZoneRailPrefs.zones(raw).count
+    if collapsed, peek.shown, count > 0 {
+      let width = GridMetrics.gutter(zones: count)
+      ZStack(alignment: .topLeading) {
+        Palette.background
+        HourLabels(hour: hour, use24h: navigation.use24h)
+        ZoneRailColumns(hour: hour, day: day, navigation: navigation)
+        ZoneDividers()
+        NowMarker(hour: hour, navigation: navigation)
+      }
+      .environment(\.railWidth, width)
+      .environment(\.railCollapsed, false)
+      .railPeekPanel(width: width, area: .bodyPanel, peek: peek)
+    }
+  }
+}
+
+/// The floating rail's continuation into the room below midnight: its
+/// background, column lines, edge and shade, faded out by the runout's mask.
+private struct RailPeekRunout: View {
+  let peek: RailPeek
+
+  @AppStorage(ZoneRailPrefs.zones) private var raw = ""
+  @Environment(\.railCollapsed) private var collapsed
+
+  var body: some View {
+    let count = ZoneRailPrefs.zones(raw).count
+    if collapsed, peek.shown, count > 0 {
+      ZStack {
+        Palette.background
+        ZoneDividers()
+      }
+      .environment(\.railCollapsed, false)
+      .railPeekPanel(width: GridMetrics.gutter(zones: count), area: .bodyPanel, peek: peek)
+    }
   }
 }
 

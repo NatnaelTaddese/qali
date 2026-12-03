@@ -162,9 +162,15 @@ final class CalendarNavigation {
     return calendar.component(.weekOfYear, from: shownAnchor)
   }
 
-  /// The week the month picker highlights.
+  /// The first of the seven days the month picker highlights. In week view
+  /// they are the days on screen: the strip scrolls by days, so a scrolled
+  /// week starts wherever the scroll left it, not on the week's first day.
   var weekStart: Date {
-    pageStart(.week, view == .month ? shownMonth : shownAnchor, weekStartsOn: weekStartsOn, zone: zone)
+    switch view {
+    case .week: shownAnchor
+    case .month: pageStart(.week, shownMonth, weekStartsOn: weekStartsOn, zone: zone)
+    default: pageStart(.week, shownAnchor, weekStartsOn: weekStartsOn, zone: zone)
+    }
   }
 
   // MARK: What the grid draws

@@ -18,6 +18,8 @@ struct CalendarGrid: View {
   @Namespace private var zoom
   /// The other zones in the time rail, which widen it.
   @AppStorage(ZoneRailPrefs.zones) private var railZones = ""
+  /// Whether those zones are collapsed into a sliver, which narrows it again.
+  @AppStorage(ZoneRailPrefs.collapsed) private var railCollapsedPref = false
 
   var body: some View {
     // Read the view and both pages together and hand them down as values, so
@@ -25,8 +27,18 @@ struct CalendarGrid: View {
     let isMonth = navigation.view == .month
     let stripDays = navigation.stripDays
     let monthDays = navigation.monthDays
-    let gutter = GridMetrics.gutter(zones: ZoneRailPrefs.zones(railZones).count)
+    let railZoneCount = ZoneRailPrefs.zones(railZones).count
+    // Day view has the room to keep the zones open.
+    let railCollapsible = navigation.view != .day
     GeometryReader { proxy in
+      // Too narrow for the full rail beside the strip's day columns: the
+      // zones collapse on their own.
+      let narrow = railZoneCount > 0
+        && (proxy.size.width - GridMetrics.gutter(zones: railZoneCount)) / CGFloat(max(stripDays.count, 1))
+          < RailFit.minDayColumn
+      let railCollapsed = railZoneCount > 0 && railCollapsible
+        && (railCollapsedPref || (narrow && !RailFit.shared.openWhileNarrow))
+      let gutter = GridMetrics.gutter(zones: railZoneCount, collapsed: railCollapsed)
       let layout = MonthZoomLayout(
         size: proxy.size,
         days: monthDays,
@@ -89,6 +101,12 @@ struct CalendarGrid: View {
           .accessibilityHidden(!isMonth)
       }
       .environment(\.railWidth, gutter)
+      .environment(\.railCollapsed, railCollapsed)
+      .environment(\.railCollapsible, railCollapsible)
+      .onChange(of: narrow, initial: true) { RailFit.shared.update(narrow: narrow) }
+      // Collapsing or pinning the zones slides the rail and the day columns
+      // to their new widths together.
+      .animation(.snappy(duration: 0.32), value: railCollapsed)
     }
     // Not into the top safe area: a shape-style background fills every edge
     // by default and would cover the header colour behind the toolbar.

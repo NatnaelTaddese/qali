@@ -10,6 +10,8 @@ struct CalendarScreen: View {
   @State private var island = Island()
   /// The update's notes, once the calendar has settled in.
   @State private var whatsNew: ReleaseNotes?
+  /// The other time zones in the rail: Z collapses them, if there are any.
+  @AppStorage(ZoneRailPrefs.zones) private var railZones = ""
 
   var body: some View {
     CalendarGrid(navigation: navigation, data: data)
@@ -135,6 +137,10 @@ struct CalendarScreen: View {
       Button("Month view") { navigation.showAnimated(.month) }.keyboardShortcut("m", modifiers: [])
       Button("Previous") { navigation.step(-1) }.keyboardShortcut(.leftArrow, modifiers: [])
       Button("Next") { navigation.step(1) }.keyboardShortcut(.rightArrow, modifiers: [])
+      // Collapses the other time zones into the rail's sliver, or pins them open.
+      Button("Show or Hide Time Zones") { ZoneRailEdits.toggleCollapsed() }
+        .keyboardShortcut("z", modifiers: [])
+        .disabled(railZones.isEmpty || navigation.view == .day)
     }
     // Bare keys are text while a panel with a field is up.
     .disabled(typing)

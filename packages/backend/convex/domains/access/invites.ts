@@ -25,7 +25,11 @@ import {
 } from "../../_generated/server";
 import { EMAIL_FROM, emailConfigured, resend } from "../../infrastructure/email";
 import { inviteEmail } from "./inviteEmail";
-import { isPlausibleEmail, normalizeSignupEmail } from "./model";
+import {
+  displaySignupEmail,
+  isPlausibleEmail,
+  normalizeSignupEmail,
+} from "./model";
 
 const MAX_EMAILS_PER_CALL = 100;
 const MAX_NOTE_LENGTH = 200;
@@ -58,10 +62,13 @@ async function notifyInvite(
   if (row.notifiedAt !== undefined || row.acceptedAt !== undefined) {
     return false;
   }
-  const { subject, html, text } = inviteEmail(row.email, `${env.SITE_URL}/login`);
+  // The address as its owner knows it; Gmail delivers dotted and dotless
+  // alike, but the email names it, so it must read right.
+  const to = row.displayEmail ?? row.email;
+  const { subject, html, text } = inviteEmail(to, `${env.SITE_URL}/login`);
   await resend().sendEmail(ctx, {
     from: EMAIL_FROM,
-    to: row.email,
+    to,
     subject,
     html,
     text,
@@ -70,32 +77,55 @@ async function notifyInvite(
   return true;
 }
 
-/** Invite already-normalized, validated `emails`; email each one not yet
- * notified when `notify` is set. */
+/** One address to invite: `email` is the match key (normalizeSignupEmail),
+ * `display` the address as given (displaySignupEmail). */
+type InviteEntry = { email: string; display: string };
+
+/** `emails` as entries, one per match key, keeping the first form given. */
+function inviteEntries(emails: string[]): InviteEntry[] {
+  const entries = new Map<string, InviteEntry>();
+  for (const given of emails) {
+    const email = normalizeSignupEmail(given);
+    if (!entries.has(email)) {
+      entries.set(email, { email, display: displaySignupEmail(given) });
+    }
+  }
+  return [...entries.values()];
+}
+
+/** Invite validated `entries`; email each one not yet notified when `notify`
+ * is set. Results name each address as given. */
 async function inviteEmails(
   ctx: MutationCtx,
-  emails: string[],
+  entries: InviteEntry[],
   options: { note?: string; notify?: boolean },
 ): Promise<InviteResult> {
   const result: InviteResult = { invited: [], alreadyInvited: [], emailed: [] };
-  for (const email of emails) {
+  for (const { email, display } of entries) {
     let row = await ctx.db
       .query("signupInvites")
       .withIndex("by_email", (q) => q.eq("email", email))
       .first();
     if (row) {
-      result.alreadyInvited.push(email);
+      // An invite from before displayEmail existed learns the address as
+      // given now, so a later email names it right.
+      if (row.displayEmail === undefined) {
+        await ctx.db.patch(row._id, { displayEmail: display });
+        row = { ...row, displayEmail: display };
+      }
+      result.alreadyInvited.push(display);
     } else {
       const id = await ctx.db.insert("signupInvites", {
         email,
+        displayEmail: display,
         note: options.note,
         createdAt: Date.now(),
       });
       row = (await ctx.db.get(id))!;
-      result.invited.push(email);
+      result.invited.push(display);
     }
     if (options.notify && (await notifyInvite(ctx, row))) {
-      result.emailed.push(email);
+      result.emailed.push(display);
     }
   }
   return result;
@@ -158,13 +188,13 @@ export const invite = internalMutation({
     if (note && note.length > MAX_NOTE_LENGTH) {
       throw new Error(`Keep the note under ${MAX_NOTE_LENGTH} characters`);
     }
-    const emails = [...new Set(args.emails.map(normalizeSignupEmail))];
-    const invalid = emails.filter((email) => !isPlausibleEmail(email));
+    const entries = inviteEntries(args.emails);
+    const invalid = entries.filter(({ email }) => !isPlausibleEmail(email));
     if (invalid.length > 0) {
-      throw new Error(`Not an email address: ${invalid.join(", ")}`);
+      throw new Error(`Not an email address: ${invalid.map(({ display }) => display).join(", ")}`);
     }
     requireEmailIfNotifying(args.notify);
-    return await inviteEmails(ctx, emails, { note, notify: args.notify });
+    return await inviteEmails(ctx, entries, { note, notify: args.notify });
   },
 });
 
@@ -184,7 +214,7 @@ export const inviteFromWaitlist = internalMutation({
     }
     requireEmailIfNotifying(args.notify);
 
-    const picked: string[] = [];
+    const picked: InviteEntry[] = [];
     const seen = new Set<string>();
     for await (const row of ctx.db.query("waitlist").order("asc")) {
       if (seen.size >= WAITLIST_SCAN_LIMIT || picked.length >= args.count) {
@@ -198,7 +228,7 @@ export const inviteFromWaitlist = internalMutation({
         .query("signupInvites")
         .withIndex("by_email", (q) => q.eq("email", email))
         .first();
-      if (!invited) picked.push(email);
+      if (!invited) picked.push({ email, display: displaySignupEmail(row.email) });
     }
     return await inviteEmails(ctx, picked, {
       note: "from waitlist",
@@ -226,7 +256,8 @@ export const revoke = internalMutation({
   },
 });
 
-/** Every invite, newest first, with whether it has been used. */
+/** Every invite, newest first, with whether it has been used. `email` is the
+ * address as given. */
 export const list = internalQuery({
   args: {},
   returns: v.array(
@@ -243,8 +274,8 @@ export const list = internalQuery({
       .query("signupInvites")
       .order("desc")
       .take(LIST_LIMIT);
-    return rows.map(({ email, note, createdAt, notifiedAt, acceptedAt }) => ({
-      email,
+    return rows.map(({ email, displayEmail, note, createdAt, notifiedAt, acceptedAt }) => ({
+      email: displayEmail ?? email,
       note,
       createdAt,
       notifiedAt,
@@ -261,9 +292,9 @@ const vWaitlistStatus = v.union(
 );
 export type WaitlistStatus = typeof vWaitlistStatus.type;
 
-/** The waitlist, oldest first, each address once, with where its invite
- * stands: `waiting` (no invite), `invited` (not emailed yet), `emailed`, or
- * `joined` (an account was made with it). For `scripts/invites.ts`, the
+/** The waitlist, oldest first, each address once and as it was typed, with
+ * where its invite stands: `waiting` (no invite), `invited` (not emailed
+ * yet), `emailed`, or `joined` (an account was made with it). For `scripts/invites.ts`, the
  * local picker; reads at most WAITLIST_SCAN_LIMIT waitlist rows. */
 export const waitlist = internalQuery({
   args: {},
@@ -302,7 +333,12 @@ export const waitlist = internalQuery({
           : invite.notifiedAt !== undefined
             ? "emailed"
             : "invited";
-      out.push({ email, source: row.source, joinedAt: row.createdAt, status });
+      out.push({
+        email: displaySignupEmail(row.email),
+        source: row.source,
+        joinedAt: row.createdAt,
+        status,
+      });
     }
     return out;
   },

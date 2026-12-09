@@ -29,6 +29,13 @@ export function normalizeSignupEmail(email: string): string {
   return `${local.replaceAll(".", "")}@gmail.com`;
 }
 
+/** How an address is shown back to people: as given, minus stray spaces and
+ * case, so `jane.doe@gmail.com` keeps the dots its owner knows it by. The
+ * match key is `normalizeSignupEmail`. */
+export function displaySignupEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
 export function isPlausibleEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 200;
 }

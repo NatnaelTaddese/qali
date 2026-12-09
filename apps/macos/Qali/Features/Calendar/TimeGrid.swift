@@ -1068,6 +1068,10 @@ private struct TimedEvents: View {
         .pointerStyle(editable ? (dragging ? .grabActive : .grabIdle) : nil)
         .offset(x: CGFloat(piece.dayIndex) * column + box.minX, y: box.minY)
         .zIndex(dragging ? 900 : Double(10 + item.elevation))
+        // Only the page's cards answer the pointer: the buffered days are
+        // clipped out of sight, and leaving their cards live made scrolling
+        // the hours of a busy week drop frames.
+        .allowsHitTesting(dragging || visible.contains(piece.dayIndex))
       }
     }
     // The dragged card steps from snap to snap and the cards it passes make
@@ -1269,6 +1273,9 @@ private struct EventCard: View {
     .overlay { shape.strokeBorder(.primary.opacity(0.1)) }
     .overlay { if lifted { shape.strokeBorder(Palette.primary.opacity(0.6), lineWidth: 2) } }
     .shadow(color: .black.opacity(lifted ? 0.18 : 0.08), radius: lifted ? 8 : 1.5, y: lifted ? 4 : 1)
+    // The card answers the pointer as one rectangle (`opensEvent` gives it
+    // its shape), not through each line of text and avatar inside it.
+    .allowsHitTesting(false)
     .help("\(event.title)\n\(time)")
     .opensEvent(event)
     .accessibilityElement(children: .ignore)

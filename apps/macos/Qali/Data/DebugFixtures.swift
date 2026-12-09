@@ -10,6 +10,7 @@
     static let events: [CalendarEvent]? = {
       let kind = UserDefaults.standard.string(forKey: "QaliFixture")
       if kind == "agenda" { return agenda }
+      if kind == "crowded" { return crowded }
       guard kind == "events" else { return nil }
       var local = Calendar(identifier: .gregorian)
       local.firstWeekday = 2
@@ -73,6 +74,65 @@
       ]
       let data = try! JSONSerialization.data(withJSONObject: rows)
       return try! JSONDecoder().decode([CalendarEvent].self, from: data)
+    }()
+
+    /// `-QaliFixture crowded`: five weeks around 29 Nov 2026, eight timed
+    /// events a day and fourteen on 29 Nov – 3 Dec, overlapping, with
+    /// guests and calls, plus stacked all-day events, for timing scrolls
+    /// over a busy page.
+    private static let crowded: [CalendarEvent] = {
+      var local = Calendar(identifier: .gregorian)
+      local.timeZone = .current
+      var utc = Calendar(identifier: .gregorian)
+      utc.timeZone = TimeZone(identifier: "UTC")!
+      let first = local.date(from: DateComponents(year: 2026, month: 11, day: 15))!
+      let names = ["Ana", "Ben", "Cleo", "Dana", "Eli", "Fatima", "Gus", "Hana", "Ivo"]
+      let titles = [
+        "Standup", "Design critique", "Roadmap review with the product group", "1:1", "Interview loop",
+        "Vendor call", "Planning", "Lunch", "Retro", "Focus block", "Workshop", "Check-in", "Sync", "Hiring panel",
+      ]
+      var rows: [[String: Any]] = []
+      var seed: UInt64 = 42
+      func next(_ bound: Int) -> Int {
+        seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        return Int((seed >> 33) % UInt64(bound))
+      }
+      for day in 0..<35 {
+        let date = local.date(byAdding: .day, value: day, to: first)!
+        let parts = local.dateComponents([.year, .month, .day], from: date)
+        let busy = parts.month == 11 && parts.day! >= 29 || parts.month == 12 && parts.day! <= 3
+        let start = date.timeIntervalSince1970 * 1000
+        for index in 0..<(busy ? 14 : 8) {
+          let from = 8 + Double(next(20)) * 0.5
+          let length = [0.25, 0.5, 1, 1, 1.5, 2][next(6)]
+          var row: [String: Any] = [
+            "_id": "c\(day)-\(index)", "summary": titles[next(titles.count)], "allDay": false,
+            "status": "confirmed", "color": "\(1 + next(11))",
+            "startMs": start + from * 3_600_000, "endMs": start + (from + length) * 3_600_000,
+          ]
+          if next(3) == 0 { row["conferenceUrl"] = "https://meet.google.com/example" }
+          let guests = next(5)
+          if guests > 0 {
+            row["attendees"] = (0..<guests).map { _ in
+              let name = names[next(names.count)]
+              return ["email": "\(name.lowercased())@example.com", "displayName": name, "responseStatus": "accepted"]
+            }
+          }
+          rows.append(row)
+        }
+        if busy || day % 3 == 0 {
+          let midnight = utc.date(from: parts)!.timeIntervalSince1970 * 1000
+          for lane in 0..<(busy ? 3 : 1) {
+            rows.append([
+              "_id": "ca\(day)-\(lane)", "summary": "All-day \(lane + 1)", "allDay": true, "status": "confirmed",
+              "color": "\(2 + lane)", "startMs": midnight, "endMs": midnight + Double(1 + lane) * 86_400_000,
+            ])
+          }
+        }
+      }
+      let data = try! JSONSerialization.data(withJSONObject: rows)
+      return try! JSONDecoder().decode([CalendarEvent].self, from: data)
+        .sorted { ($0.startMs, $0.endMs, $0.id) < ($1.startMs, $1.endMs, $1.id) }
     }()
 
     /// Eleven timed events today and twelve tomorrow, one with a call under

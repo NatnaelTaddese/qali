@@ -253,26 +253,45 @@ extension CalendarNavigation {
     guard view == .month || self.view == .month else {
       return withAnimation(.snappy(duration: Self.scaled(0.35))) { show(view) }
     }
-    zoomAnimated { show(view) }
+    zoomAnimated { self.show(view) }
   }
 
   /// Zooms the month into `day`, with the same animation as a view switch.
   func openAnimated(day: Date) {
-    zoomAnimated { open(day: day) }
+    zoomAnimated { self.open(day: day) }
   }
 
   /// Runs a change to or from the month as a zoom, flagging `zooming` until
   /// it has landed.
-  private func zoomAnimated(_ change: () -> Void) {
+  private func zoomAnimated(_ change: @escaping () -> Void) {
     zoomToken += 1
     let token = zoomToken
-    zooming = true
-    withAnimation(Self.zoomAnimation, completionCriteria: .removed) {
-      change()
-    } completion: { [weak self] in
+    let zoom = { [weak self] in
       guard let self, self.zoomToken == token else { return }
-      self.zooming = false
+      withAnimation(Self.zoomAnimation, completionCriteria: .removed) {
+        change()
+      } completion: { [weak self] in
+        guard let self, self.zoomToken == token else { return }
+        self.zooming = false
+      }
     }
+    // Out of a day or week the month grid isn't built (see `CalendarGrid`).
+    // `zooming` builds it, invisible and at rest around the strip, and the
+    // zoom waits until it is in place, so it has somewhere to animate from.
+    let monthBuilt = view == .month || zooming
+    zooming = true
+    if monthBuilt { return zoom() }
+    pendingZoom = zoom
+    // Should the grid never say it is in, zoom anyway.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.monthGridAppeared() }
+  }
+
+  /// The month grid calls this once it is built, to start a zoom waiting
+  /// for it.
+  func monthGridAppeared() {
+    guard let zoom = pendingZoom else { return }
+    pendingZoom = nil
+    zoom()
   }
 
   /// The month zoom's length.

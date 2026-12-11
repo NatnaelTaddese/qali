@@ -247,9 +247,8 @@ struct DockGlyph: View, Animatable {
 }
 
 /// Qali's ghost for the assistant's corner button, in the dock's style: a
-/// round outline as heavy as the dock glyphs with solid eyes and red
-/// cheeks at rest, and a solid ghost (eyes punched out) while the panel is
-/// out. It pops in like a dock glyph and blinks as it lands.
+/// round outline as heavy as the dock glyphs with solid eyes at rest, and a
+/// solid ghost (eyes punched out) while the panel is out. It pops in like a dock glyph and blinks as it lands.
 struct MascotGlyph: View, Animatable {
   /// 0 outline, 1 solid; a spring may carry it past 1 for the pop.
   var fill: Double
@@ -267,13 +266,6 @@ struct MascotGlyph: View, Animatable {
   /// The dock's 2.6-on-24 stroke, on the mascot's 236 grid, a touch lighter
   /// because the ghost is drawn larger.
   private static let stroke = StrokeStyle(lineWidth: 24, lineCap: .round, lineJoin: .round)
-  /// Two small red cheeks under the eyes: the ghost's one accent.
-  private static let cheeks: Path = {
-    var path = Path()
-    path.addEllipse(in: CGRect(x: 82, y: 150, width: 24, height: 13))
-    path.addEllipse(in: CGRect(x: 130, y: 154, width: 24, height: 13))
-    return path
-  }()
 
   var body: some View {
     Canvas { context, size in
@@ -291,7 +283,6 @@ struct MascotGlyph: View, Animatable {
         line.opacity = 1 - shown
         line.stroke(body, with: .foreground, style: Self.stroke)
         line.fill(eyes(open: 1).applying(inset), with: .foreground)
-        line.fill(Self.cheeks.applying(inset), with: .color(DockInk.red))
       }
       if shown > 0 {
         var solid = context
@@ -305,7 +296,6 @@ struct MascotGlyph: View, Animatable {
         punch.blendMode = .destinationOut
         // One blink: the eyes close halfway through the beat and open again.
         punch.fill(eyes(open: 1 - 0.85 * sin(beat * .pi)).applying(inset), with: .color(.black))
-        solid.fill(Self.cheeks.applying(inset), with: .color(DockInk.red))
       }
     }
     .accessibilityHidden(true)

@@ -104,4 +104,29 @@ crons.interval(
   {},
 );
 
+// Connected to-do apps (TickTick, Todoist, ...): pull every connection whose
+// next sync is due. Each connection sets its own cadence; pushes are
+// event-driven and never wait for this.
+crons.interval(
+  "sync task connections",
+  { minutes: 5 },
+  internal.domains.tasks.sync.enqueueTaskSyncs,
+  {},
+);
+
+// Task retention: the 30-day trash and the completed-history window.
+crons.interval(
+  "purge trashed tasks",
+  { hours: 24 },
+  internal.domains.tasks.maintenance.purgeTrashedTasks,
+  {},
+);
+
+crons.interval(
+  "prune old completed tasks",
+  { hours: 24 },
+  internal.domains.tasks.maintenance.pruneCompletedTasks,
+  {},
+);
+
 export default crons;

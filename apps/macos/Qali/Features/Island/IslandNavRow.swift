@@ -154,7 +154,11 @@ private struct IslandNavButton: View {
         )
       }
       .frame(width: 20, height: 20)
-      .foregroundStyle(lit || hovering ? Palette.foreground : Palette.mutedForeground)
+      // Brighter than the muted text colour, with a soft halo in the
+      // background's colour, so the glyphs hold up over events seen
+      // through the glass.
+      .foregroundStyle(lit || hovering ? Palette.foreground : Palette.foreground.opacity(0.72))
+      .shadow(color: Palette.background.opacity(0.55), radius: 1.5)
       .frame(width: 34, height: 34)
       .overlay(alignment: .topTrailing) {
         if badge > 0 {

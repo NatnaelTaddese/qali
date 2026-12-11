@@ -1,0 +1,247 @@
+import SwiftUI
+
+/// The dock's four buttons, as faces of the island's nav row.
+enum DockFace: Equatable {
+  case calendar, tasks, newEvent, booking
+
+  /// The dock button an island face belongs to, so closing a face can hand
+  /// its fill back to Calendar. Faces opened from elsewhere (an event, the
+  /// account, search) have none.
+  init?(_ view: IslandView) {
+    switch view {
+    case .tasks, .task: self = .tasks
+    case .create: self = .newEvent
+    case .booking, .bookingRequest: self = .booking
+    default: return nil
+    }
+  }
+}
+
+/// Fixed colours of the dock glyphs; everything else is the button's ink.
+enum DockInk {
+  /// The app icon's red header: the one accent each line glyph carries.
+  static let red = Color(red: 239 / 255, green: 55 / 255, blue: 61 / 255)
+  /// `--event-4`, the Tasks card.
+  static let green = Palette.event(4)
+  /// The dark ink drawn on the solid green card.
+  static let greenInk = Color(red: 20 / 255, green: 48 / 255, blue: 29 / 255)
+}
+
+/// One dock glyph, drawn on a 24pt grid like the design canvas: round 2.2
+/// strokes in the button's colour with a Qali-red accent ("Soft line"), and
+/// Tasks as a green card ("Gummy"). `fill` crossfades the outline into a
+/// solid version that pops in from 0.78 (a spring may carry it past 1, which
+/// is the overshoot); `beat` plays the face's own flourish after it fills.
+/// Calendar also melts into a ring spinner (`morph`) while a sync runs.
+///
+/// Filled shapes punch their inner lines out of the glyph, so the island's
+/// glass shows through whatever is behind it.
+struct DockGlyph: View, Animatable {
+  let face: DockFace
+  /// 0 outline, 1 filled.
+  var fill: Double
+  /// 0 → 1 after the glyph fills: the dot drops, the card wiggles, the plus
+  /// turns, the clock hand sweeps.
+  var beat: Double
+  /// Calendar only: 0 the calendar, 1 the ring spinner.
+  var morph: Double = 0
+  /// Calendar only: how much of the ring is drawn (open while spinning,
+  /// closed just before it turns back into the calendar).
+  var arc: Double = 1
+  /// Calendar only: the spinner's turn, from a timeline.
+  var spin: Angle = .zero
+
+  var animatableData: AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, Double>> {
+    get { AnimatablePair(AnimatablePair(fill, beat), AnimatablePair(morph, arc)) }
+    set {
+      fill = newValue.first.first
+      beat = newValue.first.second
+      morph = newValue.second.first
+      arc = newValue.second.second
+    }
+  }
+
+  var body: some View {
+    Canvas { context, size in
+      context.scaleBy(x: size.width / 24, y: size.height / 24)
+      let shown = min(max(fill, 0), 1)
+      let beat = min(max(beat, 0), 1)
+      if shown < 1 {
+        var line = context
+        line.opacity = 1 - shown
+        drawLine(in: &line)
+      }
+      if shown > 0 {
+        var solid = context
+        solid.opacity = shown
+        // The pop: grow about the centre from 0.78, overshooting with the spring.
+        let scale = 0.78 + 0.22 * max(fill, 0)
+        solid.translateBy(x: 12, y: 12)
+        solid.scaleBy(x: scale, y: scale)
+        solid.translateBy(x: -12, y: -12)
+        drawSolid(in: &solid, beat: beat)
+      }
+    }
+    .accessibilityHidden(true)
+  }
+
+  // MARK: Outline ("Soft line")
+
+  private func drawLine(in context: inout GraphicsContext) {
+    switch face {
+    case .calendar:
+      var path = Path(roundedRect: CGRect(x: 3.5, y: 5, width: 17, height: 15.5), cornerRadius: 5, style: .continuous)
+      path.addLines([CGPoint(x: 8, y: 3), CGPoint(x: 8, y: 6.5)])
+      path.addLines([CGPoint(x: 16, y: 3), CGPoint(x: 16, y: 6.5)])
+      path.addLines([CGPoint(x: 3.5, y: 10.5), CGPoint(x: 20.5, y: 10.5)])
+      context.stroke(path, with: .foreground, style: Self.stroke(2.2))
+      context.fill(Self.circle(15.5, 15.5, 2), with: .color(DockInk.red))
+
+    case .tasks:
+      let card = Path(roundedRect: CGRect(x: 3.5, y: 3, width: 17, height: 18), cornerRadius: 5.5, style: .continuous)
+      context.fill(card, with: .color(DockInk.green.opacity(0.25)))
+      context.fill(Self.circle(8.6, 9, 2.4), with: .color(DockInk.green))
+      var lines = card
+      lines.addPath(Self.circle(8.6, 15, 2.1))
+      lines.addLines([CGPoint(x: 12.8, y: 9), CGPoint(x: 17, y: 9)])
+      lines.addLines([CGPoint(x: 12.8, y: 15), CGPoint(x: 16, y: 15)])
+      context.stroke(lines, with: .foreground, style: Self.stroke(2))
+
+    case .newEvent:
+      var plus = Path()
+      plus.addLines([CGPoint(x: 12, y: 5.5), CGPoint(x: 12, y: 18.5)])
+      plus.addLines([CGPoint(x: 5.5, y: 12), CGPoint(x: 18.5, y: 12)])
+      context.stroke(plus, with: .foreground, style: Self.stroke(2.8))
+      context.fill(Self.circle(19.3, 4.7, 1.7), with: .color(DockInk.red))
+
+    case .booking:
+      // The calendar's outline, left open where the clock sits.
+      var body = Path()
+      body.move(to: CGPoint(x: 11.5, y: 20))
+      body.addArc(tangent1End: CGPoint(x: 3.5, y: 20), tangent2End: CGPoint(x: 3.5, y: 5), radius: 5)
+      body.addArc(tangent1End: CGPoint(x: 3.5, y: 5), tangent2End: CGPoint(x: 20.5, y: 5), radius: 5)
+      body.addArc(tangent1End: CGPoint(x: 20.5, y: 5), tangent2End: CGPoint(x: 20.5, y: 20), radius: 5)
+      body.addLine(to: CGPoint(x: 20.5, y: 11))
+      body.addLines([CGPoint(x: 8, y: 3), CGPoint(x: 8, y: 6.5)])
+      body.addLines([CGPoint(x: 15.5, y: 3), CGPoint(x: 15.5, y: 6.5)])
+      context.stroke(body, with: .foreground, style: Self.stroke(2.2))
+      var clock = Self.circle(17, 17, 4.6)
+      clock.addLines([CGPoint(x: 17, y: 15), CGPoint(x: 17, y: 17.2), CGPoint(x: 18.4, y: 18.2)])
+      context.stroke(clock, with: .color(DockInk.red), style: Self.stroke(2.2))
+    }
+  }
+
+  // MARK: Filled (the active button)
+
+  private func drawSolid(in context: inout GraphicsContext, beat: Double) {
+    switch face {
+    case .calendar:
+      drawCalendar(in: &context, beat: beat)
+
+    case .tasks:
+      // A little wiggle as it lands, then both rows draw in from the left.
+      let wiggle = 10 * sin(beat * .pi * 2) * (1 - beat)
+      context.translateBy(x: 12, y: 12)
+      context.rotate(by: .degrees(-wiggle))
+      context.translateBy(x: -12, y: -12)
+      let card = Path(roundedRect: CGRect(x: 3.5, y: 3, width: 17, height: 18), cornerRadius: 5.5, style: .continuous)
+      context.fill(card, with: .color(DockInk.green))
+      context.fill(Self.circle(8.6, 9, 2.4), with: .color(DockInk.greenInk))
+      let grow = min(1, beat * 1.4)
+      var lines = Self.circle(8.6, 15, 2.1)
+      if grow > 0 {
+        lines.addLines([CGPoint(x: 12.8, y: 9), CGPoint(x: 12.8 + 4.2 * grow, y: 9)])
+        lines.addLines([CGPoint(x: 12.8, y: 15), CGPoint(x: 12.8 + 3.2 * grow, y: 15)])
+      }
+      context.stroke(lines, with: .color(DockInk.greenInk), style: Self.stroke(2))
+
+    case .newEvent:
+      let tile = Path(roundedRect: CGRect(x: 3, y: 3, width: 18, height: 18), cornerRadius: 7, style: .continuous)
+      context.fill(tile, with: .foreground)
+      // The plus turns a quarter as it lands, punched out of the tile.
+      var plus = Path()
+      plus.addLines([CGPoint(x: 12, y: 8), CGPoint(x: 12, y: 16)])
+      plus.addLines([CGPoint(x: 8, y: 12), CGPoint(x: 16, y: 12)])
+      let turn = CGAffineTransform(translationX: 12, y: 12)
+        .rotated(by: -.pi / 2 * (1 - beat))
+        .translatedBy(x: -12, y: -12)
+      var punch = context
+      punch.blendMode = .destinationOut
+      punch.stroke(plus.applying(turn), with: .color(.black), style: Self.stroke(2.4))
+      punch.fill(Self.circle(19.3, 4.7, 2.9), with: .color(.black))
+      context.fill(Self.circle(19.3, 4.7, 1.8 * beat), with: .color(DockInk.red))
+
+    case .booking:
+      var body = Path(roundedRect: CGRect(x: 3.5, y: 5, width: 17, height: 15), cornerRadius: 5, style: .continuous)
+      context.fill(body, with: .foreground)
+      body = Path()
+      body.addLines([CGPoint(x: 8, y: 3), CGPoint(x: 8, y: 6.5)])
+      body.addLines([CGPoint(x: 15.5, y: 3), CGPoint(x: 15.5, y: 6.5)])
+      context.stroke(body, with: .foreground, style: Self.stroke(2.2))
+      var punch = context
+      punch.blendMode = .destinationOut
+      punch.fill(Self.circle(17, 17, 6.1), with: .color(.black))
+      context.fill(Self.circle(17, 17, 4.8), with: .color(DockInk.red))
+      // The hand sweeps one full turn as it lands.
+      var hand = Path()
+      hand.addLines([CGPoint(x: 17, y: 14.6), CGPoint(x: 17, y: 17.1), CGPoint(x: 18.5, y: 18.1)])
+      let sweep = CGAffineTransform(translationX: 17, y: 17)
+        .rotated(by: -2 * .pi * (1 - beat))
+        .translatedBy(x: -17, y: -17)
+      context.stroke(hand.applying(sweep), with: .color(.white), style: Self.stroke(1.9))
+    }
+  }
+
+  /// The filled calendar, melting into a ring as `morph` goes to 1: the body
+  /// rounds into a circle and hollows out into a spinning arc, the binder
+  /// rings fold down and the header line and today dot fade away.
+  private func drawCalendar(in context: inout GraphicsContext, beat: Double) {
+    let m = min(max(morph, 0), 1)
+    let rect = CGRect(x: 3.5 + 1.5 * m, y: 5, width: 17 - 3 * m, height: 15.5 - 1.5 * m)
+    let body = Path(roundedRect: rect, cornerRadius: 5 + 2 * m, style: .continuous)
+    if m < 1 {
+      var solid = context
+      solid.opacity *= 1 - m
+      solid.fill(body, with: .foreground)
+    }
+    if m > 0 {
+      let center = CGPoint(x: rect.midX, y: rect.midY)
+      let turn = CGAffineTransform(translationX: center.x, y: center.y)
+        .rotated(by: spin.radians)
+        .translatedBy(x: -center.x, y: -center.y)
+      let ring = body.trimmedPath(from: 0, to: arc).applying(turn)
+      context.stroke(ring, with: .foreground, style: Self.stroke(2.4 * m))
+    }
+    if m < 1 {
+      // Binder rings fold down into the top edge.
+      let fold = 1 - m
+      var rings = Path()
+      rings.addLines([CGPoint(x: 8, y: 6.5 - 3.5 * fold), CGPoint(x: 8, y: 6.5)])
+      rings.addLines([CGPoint(x: 16, y: 6.5 - 3.5 * fold), CGPoint(x: 16, y: 6.5)])
+      var faded = context
+      faded.opacity *= fold
+      faded.stroke(rings, with: .foreground, style: Self.stroke(2.2))
+      var header = Path()
+      header.addLines([CGPoint(x: 6.5, y: 10.5), CGPoint(x: 17.5, y: 10.5)])
+      var punch = faded
+      punch.blendMode = .destinationOut
+      punch.stroke(header, with: .color(.black), style: Self.stroke(2.4))
+      // Today's dot drops in last, and tucks away for the spinner.
+      let drop = 7 * (1 - beat)
+      let radius = 2.2 * (0.4 + 0.6 * beat) * fold
+      var dot = context
+      dot.opacity *= beat * fold
+      dot.fill(Self.circle(15.5, 15.5 - drop, radius), with: .color(DockInk.red))
+    }
+  }
+
+  // MARK: Helpers
+
+  private static func stroke(_ width: CGFloat) -> StrokeStyle {
+    StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)
+  }
+
+  private static func circle(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> Path {
+    Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+  }
+}

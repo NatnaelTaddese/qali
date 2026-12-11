@@ -81,6 +81,9 @@ final class Island {
   /// Counts every open and close, so a deferred close can tell that
   /// something else has happened since it was asked for.
   @ObservationIgnored private(set) var changes = 0
+  /// The dock button whose face just closed: the nav row comes back with it
+  /// lit, then hands the fill back to Calendar. The row takes it on appear.
+  @ObservationIgnored var returningFrom: DockFace?
 
   /// The web's `SPRING_DOCK`: firm enough to feel physical, not bouncy.
   static let spring = Animation.interpolatingSpring(mass: 0.9, stiffness: 380, damping: 34)
@@ -93,7 +96,8 @@ final class Island {
 
   func close() {
     changes += 1
-    guard view != nil else { return }
+    guard let closing = view else { return }
+    returningFrom = DockFace(closing)
     // The draft stays until the next create replaces it: the form is still
     // on screen while it animates out.
     withAnimation(Self.spring) { view = nil }

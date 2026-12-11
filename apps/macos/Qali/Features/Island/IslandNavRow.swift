@@ -1,10 +1,12 @@
+import QaliDomain
 import SwiftUI
 
-/// The island at rest (the web's `NavRow`): sync, search, create and the
-/// booking link, then the account.
+/// The island at rest (the web's `NavRow`): sync, search, create, tasks and
+/// the booking link, then the account.
 struct IslandNavRow: View {
   let island: Island
   let data: CalendarData
+  let zone: WorkingZone
   let create: () -> Void
 
   var body: some View {
@@ -21,6 +23,14 @@ struct IslandNavRow: View {
         island.open(.search)
       }
       IslandNavButton(symbol: "plus", label: "New event (⌘N)", action: create)
+      let due = data.tasks.dueCount(zone: zone)
+      IslandNavButton(
+        symbol: "checklist",
+        label: due == 0 ? "Tasks (⌘T)" : "Tasks, \(due) due (⌘T)",
+        badge: due
+      ) {
+        island.open(.tasks)
+      }
       let pending = data.booking.pending.count
       IslandNavButton(
         symbol: "calendar.badge.clock",

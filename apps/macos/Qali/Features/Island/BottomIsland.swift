@@ -85,6 +85,14 @@ struct BottomIsland: View {
       island.shellFrame = frame
     }
     .onDisappear { outsideClicks.island = nil }
+    // The tasks window follows the day: re-pointed every minute (a no-op
+    // until the date changes).
+    .task(id: navigation.zone) {
+      while !Task.isCancelled {
+        data.tasks.setWindow(zone: navigation.zone)
+        try? await Task.sleep(for: .seconds(60))
+      }
+    }
     #if DEBUG
       // `-QaliIsland account|search|event` opens that panel a moment after launch.
       .task {
@@ -93,6 +101,15 @@ struct BottomIsland: View {
         switch name {
         case "account": island.open(.account)
         case "search": island.open(.search)
+        // `-QaliTask "<title>"` opens that task instead of the list.
+        case "tasks":
+          if let title = UserDefaults.standard.string(forKey: "QaliTask"),
+            let task = data.tasks.rows.first(where: { $0.title == title })
+          {
+            island.open(.task(task.id))
+          } else {
+            island.open(.tasks)
+          }
         // `-QaliBookingScreen main|requests` picks the booking face's screen.
         case "booking": island.open(.booking)
         case "request":
@@ -150,7 +167,7 @@ struct BottomIsland: View {
   @ViewBuilder private var face: some View {
     switch island.view {
     case nil:
-      IslandNavRow(island: island, data: data, create: openCreate)
+      IslandNavRow(island: island, data: data, zone: navigation.zone, create: openCreate)
         .padding(.horizontal, 7)
         .padding(.vertical, 6)
         .fixedSize()
@@ -180,6 +197,13 @@ struct BottomIsland: View {
       BookingRequestPanel(booking: booking, island: island, data: data, navigation: navigation)
         .modifier(IslandPanel(width: IslandView.bookingRequest(booking).width, size: $size))
         .id(booking.id)
+    case .tasks:
+      TasksPanel(island: island, data: data, navigation: navigation)
+        .modifier(IslandPanel(width: IslandView.tasks.width, size: $size))
+    case .task(let id):
+      TaskDetailPanel(taskId: id, island: island, data: data, navigation: navigation)
+        .modifier(IslandPanel(width: IslandView.task(id).width, size: $size))
+        .id(id)
     }
   }
 
@@ -215,6 +239,9 @@ struct BottomIsland: View {
         .disabled(island.view?.holdsDraft == true || painting)
       Button("New Event", action: openCreate)
         .keyboardShortcut("n", modifiers: .command)
+        .disabled(island.view?.holdsDraft == true || painting)
+      Button("Tasks") { island.toggle(.tasks) }
+        .keyboardShortcut("t", modifiers: .command)
         .disabled(island.view?.holdsDraft == true || painting)
       // While painting, the bar's Done button owns Escape.
       if island.view != nil, !painting, !island.guestMatchesOpen, !island.drillDownOpen {

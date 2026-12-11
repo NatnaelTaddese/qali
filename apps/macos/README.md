@@ -114,6 +114,7 @@ can be checked without signing in again or clicking through:
 | `-QaliView day\|week\|month` | Open the calendar on that view |
 | `-QaliDate 2026-11-09` | Open the calendar on that day's page |
 | `-QaliFixture events` | Swap the live events for a sample week with overlaps and all-day events |
+| `-QaliFixture tasks` | Swap the tasks backend for sample lists and tasks held in memory (edits change them in place), so the island's Tasks faces work without it |
 | `-QaliCycle month,week,day` | Step through those views after launch, to watch the switch animations |
 | `-QaliFling 2400` | Let the day strip go at that many points per second (negative scrolls back) 3 s after launch, to watch the horizontal glide without a trackpad |
 | `-QaliStep 2` | Press Next that many times in quick succession 3 s after launch (negative presses Previous), to watch the arrows' glide |
@@ -121,7 +122,10 @@ can be checked without signing in again or clicking through:
 | `-QaliPillHover YES` | Show the Today/arrow toolbar pills as hovered, to capture their look without a pointer |
 | `-QaliOverscroll 60` | Hold the hour grid that far down, as a pull past the top does, to see what an overscroll reveals |
 | `-QaliSignOut YES` | Sign the restored session out at launch |
-| `-QaliIsland account\|search\|event\|create` | Open that island panel a moment after launch (`create` lands on the next free half hour, as the + button does) |
+| `-QaliIsland account\|search\|event\|create\|tasks` | Open that island panel a moment after launch (`create` lands on the next free half hour, as the + button does) |
+| `-QaliTask "Book flights"` | With `-QaliIsland tasks`, open the task with that title instead of the list |
+| `-QaliQuickAdd "call Sam fri 3pm"` | With `-QaliIsland tasks`, type that into the quick-add line to show what it reads |
+| `-tasksPanelTab today\|upcoming` | Open the Tasks face on that tab |
 | `-QaliSearch Lunch` | With `-QaliIsland search`, type that query and pick the first match (reveals and flashes it on the grid) |
 | `-QaliGuestQuery an` | With `-QaliIsland create`, type that into the guest search to show its matches |
 | `-QaliDraw 3,14,16` | Draw 14:00–16:00 on the page's fourth day and let go, as a drag down the grid does |

@@ -75,11 +75,14 @@ final class CalendarData {
   let booking: BookingData
   /// The assistant's conversations, kept warm for the session.
   let assistant: AssistantData
+  /// Tasks for the island's Tasks faces.
+  let tasks: TasksData
 
   init(client: ConvexClient) {
     self.client = client
     booking = BookingData(client: client)
     assistant = AssistantData(client: client)
+    tasks = TasksData(client: client)
     preferencesQuery = LiveQuery(client, ConvexAPI.getMyPreferences)
     calendarsQuery = LiveQuery(client, ConvexAPI.listCalendars)
     eventsQuery = LiveQuery(client, ConvexAPI.listEventsInRange, args: nil)
@@ -109,6 +112,7 @@ final class CalendarData {
     eventsQuery.onChange = { [weak self] in self?.refreshEvents() }
     refreshEvents()
     booking.announce = { [weak self] message in self?.announce(message) }
+    tasks.announce = { [weak self] message in self?.announce(message) }
   }
 
   /// The connected accounts, oldest first; nil while loading.
@@ -523,7 +527,7 @@ final class CalendarData {
 
 /// Decodes any JSON value and keeps nothing (ConvexMobile's untyped `action`
 /// insists on decoding the result as a String).
-private nonisolated struct IgnoredResult: Decodable {
+nonisolated struct IgnoredResult: Decodable, Sendable {
   init(from decoder: Decoder) throws {}
 }
 

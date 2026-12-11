@@ -1,0 +1,153 @@
+#if DEBUG
+  import Foundation
+  import Observation
+  import QaliDomain
+
+  /// `-QaliFixture tasks`: lists and tasks held in memory, so the island's
+  /// Tasks faces can be seen and used without the tasks backend. Edits change
+  /// them in place; a repeating task moves on when ticked, roughly as the
+  /// server does.
+  @Observable
+  final class TaskFixture {
+    var lists: [TaskList]
+    var tasks: [TaskItem]
+    private var nextId = 100
+
+    static func make() -> TaskFixture? {
+      guard UserDefaults.standard.string(forKey: "QaliFixture") == "tasks" else { return nil }
+      return TaskFixture()
+    }
+
+    private init() {
+      let zone = WorkingZone(.current)
+      let today = zone.startOfDay(.now)
+      func day(_ offset: Int) -> Double { utcMidnight(of: zone.addingDays(offset, to: today), zone: zone) }
+      func at(_ offset: Int, _ hour: Int, _ minute: Int = 0) -> Double {
+        zone.calendar.date(byAdding: DateComponents(day: offset, hour: hour, minute: minute), to: today)!.ms
+      }
+      let todoist = TaskCapabilities(
+        dueTime: true, priority: true, tags: true, subtasks: "native", recurrence: true,
+        maxReminders: 0, richNotes: false, manageLists: true
+      )
+      lists = [
+        TaskList(id: "inbox", name: "Inbox", color: "neutral", sortKey: "a0", isInbox: true, writable: true, capabilities: .qali),
+        TaskList(id: "work", name: "Work", color: "6", sortKey: "a1", isInbox: false, writable: true, capabilities: .qali),
+        TaskList(id: "personal", name: "Personal", color: "4", sortKey: "a2", isInbox: false, writable: true, capabilities: .qali),
+        TaskList(id: "travel", name: "Travel", color: "2", sortKey: "a3", isInbox: false, writable: true, provider: "todoist", capabilities: todoist),
+        TaskList(id: "home", name: "Home", color: "5", sortKey: "a4", isInbox: false, writable: true, provider: "todoist", capabilities: todoist),
+        TaskList(id: "flat", name: "Flat 4B", color: "8", sortKey: "a5", isInbox: false, writable: false, provider: "todoist", capabilities: todoist),
+      ]
+      func task(
+        _ id: String, _ title: String, list: String, due: Double? = nil, allDay: Bool = true, priority: Double = 0,
+        done: Bool = false, parent: String? = nil, tags: [String] = [], repeats: String? = nil, notes: String? = nil,
+        subtasks: (Double, Double)? = nil, key: String
+      ) -> TaskItem {
+        TaskItem(
+          id: id, listId: list, parentTaskId: parent, title: title, notes: notes, status: done ? "completed" : "open",
+          completedAt: done ? Date.now.ms - 3_600_000 : nil, priority: priority, tags: tags, dueMs: due,
+          dueAllDay: due == nil ? nil : allDay, recurrence: repeats.map { ["RRULE:\($0)"] }, sortKey: key,
+          subtaskCount: subtasks?.0, subtaskDoneCount: subtasks?.1, createdAt: Date.now.ms
+        )
+      }
+      tasks = [
+        task("t1", "Renew passport", list: "personal", due: day(-1), priority: 2, key: "a1"),
+        task("t2", "Send invoice to Northwind", list: "work", due: day(0), priority: 3, key: "a2"),
+        task("t3", "Review PR #118", list: "work", due: at(0, 10, 30), allDay: false, done: true, key: "a3"),
+        task("t4", "Reply to Ana", list: "work", due: day(0), key: "a4"),
+        task(
+          "t5", "Book flights to Lisbon", list: "travel", due: day(0), priority: 3, tags: ["trip", "family"],
+          notes: "14 – 18 Jan. Aisle seats, one checked bag.", subtasks: (3, 1), key: "a5"
+        ),
+        task("t5a", "Check dates with Mum", list: "travel", done: true, parent: "t5", key: "b1"),
+        task("t5b", "Compare TAP and easyJet", list: "travel", parent: "t5", key: "b2"),
+        task("t5c", "Pick seats", list: "travel", parent: "t5", key: "b3"),
+        task("t6", "Water the plants", list: "home", due: at(0, 18), allDay: false, repeats: "FREQ=WEEKLY;BYDAY=MO,TH", key: "a6"),
+        task("t7", "Write Q1 plan", list: "work", due: day(1), priority: 2, tags: ["deep-work"], key: "a7"),
+        task("t8", "Pay the cleaner", list: "flat", due: day(2), key: "a8"),
+        task("t9", "Quarterly review prep", list: "work", due: day(4), repeats: "FREQ=MONTHLY", key: "a9"),
+        task("t10", "Groceries", list: "inbox", key: "a10"),
+        task("t11", "Call the bank about the card", list: "inbox", key: "a11"),
+      ]
+    }
+
+    func create(_ parsed: QuickAddResult, listId: String?, parentId: String?) -> String {
+      nextId += 1
+      let id = "f\(nextId)"
+      let parent = parentId.flatMap { id in tasks.first { $0.id == id } }
+      let row = TaskItem(
+        id: id, listId: parent?.listId ?? listId ?? "inbox", parentTaskId: parentId, title: parsed.title,
+        status: "open", priority: Double(parsed.priority), tags: parsed.tags, dueMs: parsed.dueMs,
+        dueAllDay: parsed.dueMs == nil ? nil : parsed.dueAllDay, recurrence: parsed.recurrence,
+        sortKey: parentId == nil ? "a0\(1000 - nextId)" : "z\(nextId)", createdAt: Date.now.ms
+      )
+      tasks.append(row)
+      if let parentId { recount(parentId) }
+      return id
+    }
+
+    func setDone(id: String, _ done: Bool) {
+      guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+      var task = tasks[index]
+      if done, let rule = task.recurrence?.first, let due = task.dueMs {
+        // Keep a record of this one and move the task on.
+        nextId += 1
+        var record = task
+        record.id = "f\(nextId)"
+        record.status = "completed"
+        record.completedAt = Date.now.ms
+        record.occurrenceOf = task.id
+        record.recurrence = nil
+        tasks.append(record)
+        let zone = WorkingZone(.current)
+        let days = rule.contains("DAILY") ? 1 : rule.contains("MONTHLY") ? 30 : rule.contains("YEARLY") ? 365 : 7
+        let instant = task.isAllDay ? fromUtcMidnight(due, zone: zone) : due
+        let next = zone.addingDays(days, to: Date(ms: instant))
+        task.dueMs = task.isAllDay ? utcMidnight(of: next, zone: zone) : next.ms
+      } else {
+        task.status = done ? "completed" : "open"
+        task.completedAt = done ? Date.now.ms : nil
+      }
+      tasks[index] = task
+      if let parent = task.parentTaskId { recount(parent) }
+    }
+
+    func update(_ id: String, _ edit: TaskEdit) {
+      guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+      var task = tasks[index]
+      if let title = edit.title { task.title = title }
+      if let listId = edit.listId {
+        task.listId = listId
+        for sub in tasks.indices where tasks[sub].parentTaskId == id { tasks[sub].listId = listId }
+      }
+      if let notes = edit.notes { task.notes = notes }
+      if let priority = edit.priority { task.priority = Double(priority) }
+      if let due = edit.due {
+        task.dueMs = due?.ms
+        task.dueAllDay = due?.allDay
+        if due == nil, edit.recurrence == nil { task.recurrence = nil }
+      }
+      if let recurrence = edit.recurrence { task.recurrence = recurrence }
+      if let tags = edit.tags { task.tags = tags }
+      tasks[index] = task
+    }
+
+    func trash(_ id: String) {
+      let parent = tasks.first { $0.id == id }?.parentTaskId
+      tasks.removeAll { $0.id == id || $0.parentTaskId == id }
+      if let parent { recount(parent) }
+    }
+
+    func detail(_ id: String) -> TaskDetail? {
+      guard let task = tasks.first(where: { $0.id == id }) else { return nil }
+      let subtasks = tasks.filter { $0.parentTaskId == id }.sorted { $0.sortKey < $1.sortKey }
+      return TaskDetail(task: task, subtasks: subtasks, parentTitle: tasks.first { $0.id == task.parentTaskId }?.title)
+    }
+
+    private func recount(_ parentId: String) {
+      guard let index = tasks.firstIndex(where: { $0.id == parentId }) else { return }
+      let subs = tasks.filter { $0.parentTaskId == parentId }
+      tasks[index].subtaskCount = Double(subs.count)
+      tasks[index].subtaskDoneCount = Double(subs.count { $0.isDone })
+    }
+  }
+#endif

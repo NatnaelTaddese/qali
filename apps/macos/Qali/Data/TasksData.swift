@@ -1,0 +1,300 @@
+import ConvexMobile
+import Foundation
+import Observation
+import QaliDomain
+
+/// The signed-in user's tasks for the island: their lists, the coming week
+/// (overdue, today, the next seven days) and the Inbox's undated tasks.
+/// Ticking a task off shows at once; the subscriptions catch up behind it.
+@Observable
+final class TasksData {
+  @ObservationIgnored let client: ConvexClient
+  private let listsQuery: LiveQuery<[TaskList]>
+  private let planQuery: LiveQuery<[TaskItem]>
+  private let inboxQuery: LiveQuery<[TaskItem]>
+  /// Ticks and unticks still on their way to the server.
+  private var statusOverrides: [String: Bool] = [:]
+  /// Tasks deleted here, hidden until the server drops them.
+  private var trashed: Set<String> = []
+  /// Shows a line above the island (CalendarData's notice).
+  @ObservationIgnored var announce: ((String) -> Void)?
+  #if DEBUG
+    /// `-QaliFixture tasks`: sample lists and tasks held in memory, edited in
+    /// place, with no backend.
+    let fixture = TaskFixture.make()
+  #endif
+
+  init(client: ConvexClient) {
+    self.client = client
+    #if DEBUG
+      let live = fixture == nil
+    #else
+      let live = true
+    #endif
+    listsQuery = LiveQuery(client, ConvexAPI.listTaskLists, args: live ? [:] : nil)
+    planQuery = LiveQuery(client, ConvexAPI.listTasks, args: nil)
+    inboxQuery = LiveQuery(client, ConvexAPI.listTasks, args: live ? ["scope": ["kind": "list", "listId": "inbox"]] : nil)
+  }
+
+  /// Points the week at the days from `now`'s, in `zone`. Calling it again
+  /// on the same day changes nothing.
+  func setWindow(now: Date = .now, zone: WorkingZone) {
+    #if DEBUG
+      if fixture != nil { return }
+    #endif
+    let from = zone.startOfDay(now)
+    let to = zone.addingDays(8, to: from)
+    let scope: [String: ConvexEncodable?] = ["kind": "plan", "fromMs": from.ms, "toMs": to.ms]
+    planQuery.setArgs(["scope": scope])
+  }
+
+  /// True until the first lists and week have arrived.
+  var isLoading: Bool {
+    #if DEBUG
+      if fixture != nil { return false }
+    #endif
+    return listsQuery.value == nil || planQuery.value == nil
+  }
+
+  /// Set when the backend has no tasks yet (an older deployment).
+  var unavailable: Bool { listsQuery.error != nil && listsQuery.value == nil }
+
+  var lists: [TaskList] {
+    #if DEBUG
+      if let fixture { return fixture.lists }
+    #endif
+    return (listsQuery.value ?? []).sorted { a, b in
+      if a.isInbox != b.isInbox { return a.isInbox }
+      return a.sortKey < b.sortKey
+    }
+  }
+
+  /// Lists a new task may go to.
+  var writableLists: [TaskList] { lists.filter(\.writable) }
+
+  func list(id: String) -> TaskList? { lists.first { $0.id == id } }
+
+  /// Every task the island knows, newest state first: the week and the
+  /// Inbox, with ticks still in flight applied and deleted ones gone.
+  var rows: [TaskItem] {
+    var source: [TaskItem]
+    #if DEBUG
+      if let fixture {
+        source = fixture.tasks
+      } else {
+        source = (planQuery.value ?? []) + (inboxQuery.value ?? [])
+      }
+    #else
+      source = (planQuery.value ?? []) + (inboxQuery.value ?? [])
+    #endif
+    var seen = Set<String>()
+    return source.compactMap { row in
+      guard seen.insert(row.id).inserted, !trashed.contains(row.id) else { return nil }
+      var row = row
+      if let done = statusOverrides[row.id] {
+        row.status = done ? "completed" : "open"
+        if done, row.completedAt == nil { row.completedAt = Date.now.ms }
+      }
+      return row
+    }
+  }
+
+  func task(id: String) -> TaskItem? { rows.first { $0.id == id } }
+
+  // MARK: Sections
+
+  struct DaySection: Identifiable, Hashable {
+    var day: Date
+    var tasks: [TaskItem]
+    var id: Double { day.ms }
+  }
+
+  struct Sections: Hashable {
+    var overdue: [TaskItem] = []
+    var today: [TaskItem] = []
+    /// The next seven days that have tasks, in order.
+    var upcoming: [DaySection] = []
+    /// Undated tasks in the Inbox.
+    var undated: [TaskItem] = []
+  }
+
+  /// The island's sections as of `now`. Top-level tasks only; a completed
+  /// task stays where it was due for the rest of the day it was ticked, so
+  /// ticking one never moves it.
+  func sections(now: Date = .now, zone: WorkingZone) -> Sections {
+    let today = zone.startOfDay(now)
+    let tomorrow = zone.addingDays(1, to: today)
+    let inboxId = lists.first(where: \.isInbox)?.id
+    var out = Sections()
+    var upcoming: [Date: [TaskItem]] = [:]
+    for task in rows where task.parentTaskId == nil {
+      if task.isDone {
+        guard let done = task.completedAt, done >= today.ms, done < tomorrow.ms else { continue }
+      }
+      guard let dueMs = task.dueMs else {
+        if task.listId == inboxId { out.undated.append(task) }
+        continue
+      }
+      let day = taskDueDay(dueMs: dueMs, allDay: task.isAllDay, zone: zone)
+      let offset = daysBetween(today, day, zone: zone)
+      if offset < 0 {
+        out.overdue.append(task)
+      } else if offset == 0 {
+        out.today.append(task)
+      } else if offset <= 7 {
+        upcoming[day, default: []].append(task)
+      }
+    }
+    out.overdue.sort(by: Self.dueOrder)
+    out.today.sort(by: Self.dueOrder)
+    out.undated.sort { $0.sortKey < $1.sortKey }
+    out.upcoming = upcoming.keys.sorted().map { DaySection(day: $0, tasks: upcoming[$0]!.sorted(by: Self.dueOrder)) }
+    return out
+  }
+
+  /// Open tasks due today or before: the nav button's count.
+  func dueCount(now: Date = .now, zone: WorkingZone) -> Int {
+    let sections = sections(now: now, zone: zone)
+    return (sections.overdue + sections.today).count { !$0.isDone }
+  }
+
+  /// Timed tasks by their time, then all-day ones; within each, higher
+  /// priority first, then the list's own order.
+  private static func dueOrder(_ a: TaskItem, _ b: TaskItem) -> Bool {
+    let aDay = a.isAllDay, bDay = b.isAllDay
+    if aDay != bDay { return !aDay }
+    if !aDay, let x = a.dueMs, let y = b.dueMs, x != y { return x < y }
+    if aDay, let x = a.dueMs, let y = b.dueMs, x != y { return x < y }
+    if a.priority != b.priority { return a.priority > b.priority }
+    return a.sortKey < b.sortKey
+  }
+
+  // MARK: Writing
+
+  /// Adds a task from a quick-add line. Returns its id.
+  @discardableResult
+  func create(
+    _ parsed: QuickAddResult, listId: String?, parentId: String? = nil, zone: WorkingZone
+  ) async throws -> String {
+    let listId = parsed.listName.flatMap { name in lists.first { $0.name == name }?.id } ?? listId
+    #if DEBUG
+      if let fixture { return fixture.create(parsed, listId: listId, parentId: parentId) }
+    #endif
+    let title = parsed.title
+    let due = parsed.dueMs.map { TaskDue(ms: $0, allDay: parsed.dueAllDay) }
+    let recurrence = parsed.recurrence
+    let tags = parsed.tags
+    let priority = parsed.priority
+    let zoneId = zone.identifier
+    return try await Self.call(client, ConvexAPI.createTask) {
+      var args: [String: ConvexEncodable?] = ["title": title]
+      if let listId, parentId == nil { args["listId"] = listId }
+      if let parentId { args["parentTaskId"] = parentId }
+      if let due { args["due"] = ["ms": due.ms, "allDay": due.allDay] as [String: ConvexEncodable?] }
+      if due != nil { args["timeZone"] = zoneId }
+      if let recurrence { args["recurrence"] = recurrence.map { $0 as ConvexEncodable? } }
+      if !tags.isEmpty { args["tags"] = tags.map { $0 as ConvexEncodable? } }
+      if priority > 0 { args["priority"] = Double(priority) }
+      return args
+    }
+  }
+
+  /// Ticks a task off or back on. A repeating task moves on to its next
+  /// date, and the line above the island says which.
+  func setDone(_ task: TaskItem, _ done: Bool, zone: WorkingZone, use24h: Bool) {
+    statusOverrides[task.id] = done
+    let id = task.id
+    let repeats = task.recurrence != nil && done
+    Task {
+      do {
+        #if DEBUG
+          if let fixture {
+            fixture.setDone(id: id, done)
+            try? await Task.sleep(for: .milliseconds(150))
+          } else {
+            let _: String? = try await Self.call(client, ConvexAPI.setTaskStatus) {
+              ["taskId": id, "completed": done]
+            }
+          }
+        #else
+          let _: String? = try await Self.call(client, ConvexAPI.setTaskStatus) {
+            ["taskId": id, "completed": done]
+          }
+        #endif
+        statusOverrides[id] = nil
+        if repeats, let next = self.task(id: id), !next.isDone, let dueMs = next.dueMs {
+          let label = taskDueLabel(dueMs: dueMs, allDay: next.isAllDay, now: .now, zone: zone, use24h: use24h)
+          announce?("“\(next.title)” is next due \(label.prefix(1).lowercased() + label.dropFirst()).")
+        }
+      } catch {
+        statusOverrides[id] = nil
+        announce?(Self.failure(done ? "complete the task" : "reopen the task", error))
+      }
+    }
+  }
+
+  /// Changes a task's fields. Failures are announced.
+  func update(_ taskId: String, _ edit: TaskEdit, zone: WorkingZone) {
+    #if DEBUG
+      if let fixture {
+        fixture.update(taskId, edit)
+        return
+      }
+    #endif
+    let zoneId = zone.identifier
+    Task {
+      do {
+        let _: IgnoredResult = try await Self.call(client, ConvexAPI.updateTask) {
+          var args: [String: ConvexEncodable?] = ["taskId": taskId]
+          if let title = edit.title { args["title"] = title }
+          if let listId = edit.listId { args["listId"] = listId }
+          if let notes = edit.notes { args.updateValue(notes, forKey: "notes") }
+          if let priority = edit.priority { args["priority"] = Double(priority) }
+          if let due = edit.due {
+            args.updateValue(due.map { ["ms": $0.ms, "allDay": $0.allDay] as [String: ConvexEncodable?] }, forKey: "due")
+            if due != nil { args["timeZone"] = zoneId }
+          }
+          if let recurrence = edit.recurrence {
+            args.updateValue(recurrence.map { $0.map { $0 as ConvexEncodable? } }, forKey: "recurrence")
+          }
+          if let tags = edit.tags { args["tags"] = tags.map { $0 as ConvexEncodable? } }
+          return args
+        }
+      } catch {
+        announce?(Self.failure("save the task", error))
+      }
+    }
+  }
+
+  /// Moves a task (and its subtasks) to the Trash.
+  func trash(_ taskId: String) async throws {
+    #if DEBUG
+      if let fixture {
+        fixture.trash(taskId)
+        return
+      }
+    #endif
+    trashed.insert(taskId)
+    do {
+      let _: IgnoredResult = try await Self.call(client, ConvexAPI.trashTask) { ["taskId": taskId] }
+    } catch {
+      trashed.remove(taskId)
+      throw error
+    }
+  }
+
+  /// "Couldn't save the task. This list has no subtasks": what failed, in
+  /// the server's words where it gave some.
+  static func failure(_ what: String, _ error: Error) -> String {
+    "Couldn't \(what). \(bookingErrorMessage(error))"
+  }
+
+  /// Runs a mutation off the main actor and decodes its result (the
+  /// arguments are built there, as a dictionary of `ConvexEncodable` is not
+  /// Sendable).
+  private nonisolated static func call<T: Decodable & Sendable>(
+    _ client: ConvexClient, _ name: String, _ args: @Sendable () -> [String: ConvexEncodable?]
+  ) async throws -> T {
+    try await client.mutation(name, with: args())
+  }
+}

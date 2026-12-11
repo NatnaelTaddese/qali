@@ -18,6 +18,10 @@ enum IslandView: Equatable {
   case booking
   /// One booking request, opened from the grid or a notification.
   case bookingRequest(Booking)
+  /// Tasks: quick add, then what is due today or in the coming week.
+  case tasks
+  /// One task, by id.
+  case task(String)
 
   /// Each view's own width, so the shell visibly adapts to what it holds
   /// (the web's `widthClass`).
@@ -27,6 +31,7 @@ enum IslandView: Equatable {
     case .search, .event: 390
     case .create, .edit: 400
     case .booking, .bookingRequest: 370
+    case .tasks, .task: 390
     }
   }
 
@@ -40,6 +45,8 @@ enum IslandView: Equatable {
     case .edit(let event): "edit:\(event.id)"
     case .booking: "booking"
     case .bookingRequest(let booking): "booking:\(booking.id)"
+    case .tasks: "tasks"
+    case .task(let id): "task:\(id)"
     }
   }
 
@@ -94,7 +101,12 @@ final class Island {
 
   /// True while a panel with a text field is up: the calendar's bare-key
   /// shortcuts (D, W, M, T, arrows) must leave the typing alone.
-  var isTyping: Bool { view == .search || (view?.holdsDraft ?? false) }
+  var isTyping: Bool {
+    switch view {
+    case .search, .tasks, .task: true
+    default: view?.holdsDraft ?? false
+    }
+  }
 
   /// The draft the grid draws as a ghost: the new event, or an edited one
   /// whose times have changed.
@@ -137,13 +149,13 @@ final class Island {
     open(.edit(event))
   }
 
-  /// Cancel or Escape on a face: an edit goes back to its event, anything
-  /// else closes.
+  /// Cancel or Escape on a face: an edit goes back to its event, a task to
+  /// the task list, anything else closes.
   func cancel() {
-    if case .edit(let event) = view {
-      open(.event(event))
-    } else {
-      close()
+    switch view {
+    case .edit(let event): open(.event(event))
+    case .task: open(.tasks)
+    default: close()
     }
   }
 

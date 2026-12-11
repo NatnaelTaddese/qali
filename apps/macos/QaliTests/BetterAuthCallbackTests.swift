@@ -29,12 +29,18 @@ struct BetterAuthCallbackTests {
   @Test func forwardedCallbackIsReplayed() {
     // As `nativeLinkForwardURL` in the backend writes it.
     let url = URL(string: "qali:///link-callback/google?code=4%2F0Ab%2Bc+d&state=st8")!
-    #expect(BetterAuthClient.linkOutcome(url) == .replay(provider: "google", query: "code=4%2F0Ab%2Bc+d&state=st8"))
+    #expect(BetterAuthClient.linkOutcome(url) == .replay(path: "callback/google", query: "code=4%2F0Ab%2Bc+d&state=st8"))
   }
 
   @Test func forwardedProviderErrorIsReplayedToo() {
     let url = URL(string: "qali:///link-callback/google?state=st8&error=access_denied")!
-    #expect(BetterAuthClient.linkOutcome(url) == .replay(provider: "google", query: "state=st8&error=access_denied"))
+    #expect(BetterAuthClient.linkOutcome(url) == .replay(path: "callback/google", query: "state=st8&error=access_denied"))
+  }
+
+  @Test func forwardedOAuth2CallbackIsReplayedOnItsRoute() {
+    // A genericOAuth provider (Todoist) calls back on /oauth2/callback/:id.
+    let url = URL(string: "qali:///link-callback/oauth2/todoist?code=c&state=st8")!
+    #expect(BetterAuthClient.linkOutcome(url) == .replay(path: "oauth2/callback/todoist", query: "code=c&state=st8"))
   }
 
   @Test func linkedRedirectSucceeds() {
@@ -55,6 +61,8 @@ struct BetterAuthCallbackTests {
     #expect(BetterAuthClient.linkOutcome(URL(string: "qali:///link-callback/google?code=x")!) == .unexpected)
     #expect(BetterAuthClient.linkOutcome(URL(string: "qali:///link-callback/..%2Fsign-out?state=s")!) == .unexpected)
     #expect(BetterAuthClient.linkOutcome(URL(string: "qali:///link-callback/?state=s")!) == .unexpected)
+    #expect(BetterAuthClient.linkOutcome(URL(string: "qali:///link-callback/oauth2/?state=s")!) == .unexpected)
+    #expect(BetterAuthClient.linkOutcome(URL(string: "qali:///link-callback/oauth2/a/b?state=s")!) == .unexpected)
   }
 
   /// The backend refuses a new account without an invite with this code

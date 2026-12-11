@@ -277,6 +277,7 @@ export const todoistPlugin: TaskProviderPlugin = {
   capabilities: TODOIST_CAPABILITIES,
   auth: { kind: "betterAuth", providerId: TODOIST_PROVIDER_ID },
   pullIntervalMinutes: 10,
+  webhookBackupIntervalMinutes: 180,
   createClient: ({ accessToken }) => {
     if (!accessToken) throw new ProviderError("authentication", "No Todoist access token");
     return createTodoistClient(accessToken);

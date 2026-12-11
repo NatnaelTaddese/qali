@@ -240,6 +240,60 @@ describe("task sync", () => {
     expect(connection.status).toBe("error");
   });
 
+  test("a burst of webhooks schedules one pull, which picks up the change", async () => {
+    const { t, connectionId } = await connect();
+    await settle(t);
+    const work = server.addList("Inbox");
+    const fromTodoist = server.put({ listId: work, title: "From Todoist", completed: false });
+
+    const note = () =>
+      t.mutation(internal.domains.tasks.sync.noteRemoteChange, { provider: "fake", providerAccountId: "acct" });
+    expect(await note()).toBe(1);
+    expect(await note()).toBe(0);
+    expect(await note()).toBe(0);
+    // Another account, or another provider, is not this connection.
+    expect(
+      await t.mutation(internal.domains.tasks.sync.noteRemoteChange, { provider: "fake", providerAccountId: "other" }),
+    ).toBe(0);
+    expect(
+      await t.mutation(internal.domains.tasks.sync.noteRemoteChange, { provider: "fakelist", providerAccountId: "acct" }),
+    ).toBe(0);
+
+    await settle(t);
+    expect((await rowFor(t, fromTodoist.id))?.title).toBe("From Todoist");
+    const state = await t.run((ctx) =>
+      ctx.db
+        .query("taskConnectionSync")
+        .withIndex("by_connectionId", (q) => q.eq("connectionId", connectionId))
+        .unique(),
+    );
+    expect(state?.webhookPullAt).toBeUndefined();
+    // The next delivery schedules a new pull.
+    expect(await note()).toBe(1);
+  });
+
+  test("once webhooks arrive, the background pull drops to the backup interval", async () => {
+    const { t, connectionId } = await connect();
+    await settle(t);
+    const nextDue = async () =>
+      (await t.run((ctx) =>
+        ctx.db
+          .query("taskConnectionSync")
+          .withIndex("by_connectionId", (q) => q.eq("connectionId", connectionId))
+          .unique(),
+      ))!.nextSyncDueAt - Date.now();
+    expect(await nextDue()).toBeLessThan(11 * 60_000);
+
+    await t.mutation(internal.domains.tasks.sync.noteRemoteChange, { provider: "fake", providerAccountId: "acct" });
+    await settle(t);
+    expect(await nextDue()).toBeGreaterThan(2 * 60 * 60_000);
+
+    // A week without deliveries: webhooks may be broken, so poll normally.
+    vi.setSystemTime(Date.now() + 8 * 24 * 60 * 60_000);
+    await pull(t, connectionId);
+    expect(await nextDue()).toBeLessThan(11 * 60_000);
+  });
+
   test("checklist providers get subtasks inside the parent's update", async () => {
     const work = server.addList("Work");
     const a = server.put({ listId: work, title: "pack", completed: false, checklist: [] });

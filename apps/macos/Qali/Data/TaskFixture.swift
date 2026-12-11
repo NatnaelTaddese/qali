@@ -19,6 +19,20 @@
       return TaskFixture()
     }
 
+    /// `-QaliTodoist connected|error` adds a Todoist connection for
+    /// Settings captures.
+    var connections: [TaskConnection] {
+      switch UserDefaults.standard.string(forKey: "QaliTodoist") {
+      case "connected":
+        [TaskConnection(id: "c1", provider: "todoist", providerName: "Todoist", displayName: "sam@example.com",
+                        status: "active", lastSyncAt: (Date.now.timeIntervalSince1970 - 180) * 1000)]
+      case "error":
+        [TaskConnection(id: "c1", provider: "todoist", providerName: "Todoist", displayName: "sam@example.com",
+                        status: "error", lastError: "Todoist needs you to sign in again")]
+      default: []
+      }
+    }
+
     private init() {
       let zone = WorkingZone(.current)
       let today = zone.startOfDay(.now)

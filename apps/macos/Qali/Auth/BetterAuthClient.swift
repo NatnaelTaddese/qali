@@ -109,9 +109,11 @@ nonisolated final class BetterAuthClient: Sendable {
     /// The link was refused (`errorCallbackURL`, `qali:///?linkError=google&error=<code>`).
     case failed(String)
     /// The browser had no session for this user, so the backend forwarded
-    /// Google's callback here (`qali:///link-callback/google?code=…&state=…`)
-    /// for the app to replay with its own session.
-    case replay(provider: String, query: String)
+    /// the provider's callback here (`qali:///link-callback/google?code=…`,
+    /// or `qali:///link-callback/oauth2/todoist?…` for a genericOAuth one)
+    /// for the app to replay with its own session at `path` (`callback/google`,
+    /// `oauth2/callback/todoist`).
+    case replay(path: String, query: String)
     case unexpected
   }
 
@@ -119,14 +121,16 @@ nonisolated final class BetterAuthClient: Sendable {
     let params = callbackParameters(url)
     let path = url.path(percentEncoded: false)
     if path.hasPrefix("/link-callback/") {
-      let provider = String(path.dropFirst("/link-callback/".count))
+      var provider = String(path.dropFirst("/link-callback/".count))
+      let generic = provider.hasPrefix("oauth2/")
+      if generic { provider.removeFirst("oauth2/".count) }
       guard
         !provider.isEmpty,
         provider.allSatisfy({ $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-") }),
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery,
         params["state"] != nil
       else { return .unexpected }
-      return .replay(provider: provider, query: query)
+      return .replay(path: generic ? "oauth2/callback/\(provider)" : "callback/\(provider)", query: query)
     }
     if params["linkError"] != nil || params["error"] != nil {
       return .failed(params["error"] ?? "unknown")
@@ -142,13 +146,39 @@ nonisolated final class BetterAuthClient: Sendable {
   /// and replayed with the stored session, which is what attaches the grant.
   /// Throws `.cancelled` when the user backs out.
   func linkGoogleAccount() async throws {
-    let authorization = try await startLink()
+    try await finishLink(at: try await startLink())
+  }
+
+  /// Links a to-do app account (a Better Auth genericOAuth provider such as
+  /// "todoist") to the signed-in user, the same way as a Google account:
+  /// `/oauth2/link`, the provider in the browser, then the forwarded callback
+  /// replayed here. Throws `.cancelled` when the user backs out.
+  func linkOAuthAccount(_ providerId: String) async throws {
+    guard jar.hasSession else { throw AuthError.notSignedIn }
+    struct Body: Encodable {
+      let providerId: String
+      let callbackURL: String
+      let errorCallbackURL: String
+    }
+    struct Response: Decodable { let url: URL }
+    let body = Body(
+      providerId: providerId,
+      callbackURL: "\(AppConfig.authOrigin)/?linked=\(providerId)",
+      errorCallbackURL: "\(AppConfig.authOrigin)/?linkError=\(providerId)"
+    )
+    let response: Response = try await send("oauth2/link", method: "POST", body: json(body))
+    try await finishLink(at: response.url)
+  }
+
+  /// The browser leg of a link and its replay, ending in `.linked` or a
+  /// thrown error.
+  private func finishLink(at authorization: URL) async throws {
     let callback = try await WebAuthSession.start(url: authorization, callbackScheme: AppConfig.authScheme)
     Logger.auth.debug("Link: browser returned \(callback.path(), privacy: .public)")
 
     var outcome = Self.linkOutcome(callback)
-    if case .replay(let provider, let query) = outcome {
-      outcome = Self.linkOutcome(try await replayCallback(provider: provider, query: query))
+    if case .replay(let path, let query) = outcome {
+      outcome = Self.linkOutcome(try await replayCallback(path: path, query: query))
     }
     switch outcome {
     case .linked: return
@@ -191,12 +221,12 @@ nonisolated final class BetterAuthClient: Sendable {
     }
   #endif
 
-  /// Sends a forwarded OAuth callback to `/callback/<provider>` with the
-  /// stored session and returns where it redirects (a `qali://` URL, so the
-  /// redirect is read, not followed).
-  private func replayCallback(provider: String, query: String) async throws -> URL {
+  /// Sends a forwarded OAuth callback to its route (`callback/google`,
+  /// `oauth2/callback/todoist`) with the stored session and returns where it
+  /// redirects (a `qali://` URL, so the redirect is read, not followed).
+  private func replayCallback(path: String, query: String) async throws -> URL {
     var components = URLComponents(
-      url: baseURL.appending(path: "callback/\(provider)"), resolvingAgainstBaseURL: false)!
+      url: baseURL.appending(path: path), resolvingAgainstBaseURL: false)!
     components.percentEncodedQuery = query
     var request = URLRequest(url: components.url!)
     prepare(&request)

@@ -193,5 +193,8 @@ export interface TaskProviderPlugin {
   readonly auth: TaskProviderAuth;
   /** Minutes between background pulls when nothing else asks for one. */
   readonly pullIntervalMinutes?: number;
+  /** Minutes between pulls once the provider's webhooks are known to reach
+   * this connection: a backup that catches dropped deliveries. */
+  readonly webhookBackupIntervalMinutes?: number;
   createClient(credential: { readonly accessToken?: string }): TaskProviderClient;
 }

@@ -111,7 +111,9 @@ export const taskTables = {
     updatedAt: v.number(),
   })
     .index("by_userId", ["userId"])
-    .index("by_userId_and_provider", ["userId", "provider"]),
+    .index("by_userId_and_provider", ["userId", "provider"])
+    // Webhooks name the provider's account, not the Qali user.
+    .index("by_provider_and_providerAccountId", ["provider", "providerAccountId"]),
 
   // Sync bookkeeping per connection, kept apart from the connection row so a
   // pull's cursor and lease writes never invalidate the settings UI.
@@ -130,6 +132,12 @@ export const taskTables = {
     nextSyncDueAt: v.number(),
     authFailureCount: v.optional(v.number()),
     lastError: v.optional(v.string()),
+    // A webhook-triggered pull is scheduled for this time (cleared when a
+    // pull starts), so a burst of deliveries becomes one pull.
+    webhookPullAt: v.optional(v.number()),
+    // The last webhook delivery for this connection; while recent, the
+    // background pull drops to the plugin's backup interval.
+    webhookSeenAt: v.optional(v.number()),
   })
     .index("by_connectionId", ["connectionId"])
     .index("by_userId", ["userId"])

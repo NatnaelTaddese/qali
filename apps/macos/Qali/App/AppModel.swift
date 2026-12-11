@@ -20,6 +20,8 @@ final class AppModel {
   private(set) var isSigningIn = false
   /// A Google account is being linked from Settings › Accounts.
   private(set) var isLinkingAccount = false
+  /// The to-do app ("todoist") whose link is waiting on the browser.
+  private(set) var linkingTaskApp: String?
   /// The signed-in user's calendar data; nil while signed out.
   private(set) var calendarData: CalendarData?
   var signInError: String?
@@ -149,6 +151,23 @@ final class AppModel {
       return false
     }
     _ = try await data.connectLinkedAccounts()
+    return true
+  }
+
+  /// Links a to-do app account (`provider`, e.g. "todoist") and turns it
+  /// into a connection whose lists start syncing. Returns false when the
+  /// user backed out; throws when the link was refused.
+  @discardableResult
+  func linkTaskApp(_ provider: String) async throws -> Bool {
+    guard linkingTaskApp == nil, !isLinkingAccount, let data = calendarData else { return false }
+    linkingTaskApp = provider
+    defer { linkingTaskApp = nil }
+    do {
+      try await auth.linkOAuthAccount(provider)
+    } catch AuthError.cancelled {
+      return false
+    }
+    _ = try await data.tasks.connectLinkedApps()
     return true
   }
 

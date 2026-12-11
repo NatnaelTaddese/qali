@@ -35,6 +35,11 @@ import { TaskWriter } from "./writer";
 
 const LEASE_MS = 2 * 60_000;
 const DEFAULT_PULL_INTERVAL_MS = 10 * 60_000;
+/** How long a webhook waits before pulling, so a burst becomes one pull. */
+export const WEBHOOK_PULL_DELAY_MS = 5_000;
+/** Webhooks count as working for a connection this long after the last one;
+ * past it, pulls go back to the plugin's normal interval. */
+export const WEBHOOK_TRUST_MS = 7 * 24 * 60 * 60_000;
 const PUSH_BATCH = 25;
 const MAX_PUSH_ATTEMPTS = 8;
 const AUTH_FAILURES_BEFORE_ERROR = 3;
@@ -108,6 +113,43 @@ export const enqueueTaskSyncs = internalMutation({
   },
 });
 
+/**
+ * A provider's webhook says this account changed something: schedule one
+ * pull for each of its active connections a few seconds out. Deliveries in
+ * the meantime join that pull. Unknown accounts are ignored.
+ */
+export const noteRemoteChange = internalMutation({
+  args: { provider: v.string(), providerAccountId: v.string() },
+  returns: v.number(),
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const connections = await ctx.db
+      .query("taskConnections")
+      .withIndex("by_provider_and_providerAccountId", (q) =>
+        q.eq("provider", args.provider).eq("providerAccountId", args.providerAccountId),
+      )
+      .take(10);
+    let scheduled = 0;
+    for (const connection of connections) {
+      if (connection.status !== "active") continue;
+      const state = await syncState(ctx, connection._id);
+      if (!state) continue;
+      if (state.webhookPullAt !== undefined && state.webhookPullAt > now) {
+        await ctx.db.patch(state._id, { webhookSeenAt: now });
+        continue;
+      }
+      await ctx.db.patch(state._id, { webhookSeenAt: now, webhookPullAt: now + WEBHOOK_PULL_DELAY_MS });
+      await ctx.scheduler.runAfter(
+        WEBHOOK_PULL_DELAY_MS,
+        internal.domains.tasks.syncActions.pullConnection,
+        { connectionId: connection._id },
+      );
+      scheduled += 1;
+    }
+    return scheduled;
+  },
+});
+
 export const getConnection = internalQuery({
   args: { connectionId: v.id("taskConnections") },
   handler: async (ctx, args): Promise<Doc<"taskConnections"> | null> =>
@@ -140,6 +182,8 @@ export const beginPull = internalMutation({
       fullPass,
       generation,
       ...(fullPass ? { cursor: undefined } : {}),
+      // This pull covers whatever a webhook was waiting to fetch.
+      webhookPullAt: undefined,
     });
     return { cursor: fullPass ? null : (state.cursor ?? null), generation, fullPass };
   },
@@ -199,9 +243,13 @@ export const finishPull = internalMutation({
     const connection = await ctx.db.get(args.connectionId);
     if (!state || !connection || state.attemptId !== args.attemptId) return null;
     const now = Date.now();
+    const plugin = getTaskProvider(connection.provider);
+    const webhooksWork =
+      state.webhookSeenAt !== undefined && now - state.webhookSeenAt < WEBHOOK_TRUST_MS;
     const interval =
-      (getTaskProvider(connection.provider)?.pullIntervalMinutes ?? 0) * 60_000 ||
-      DEFAULT_PULL_INTERVAL_MS;
+      (webhooksWork && plugin?.webhookBackupIntervalMinutes
+        ? plugin.webhookBackupIntervalMinutes
+        : (plugin?.pullIntervalMinutes ?? 0)) * 60_000 || DEFAULT_PULL_INTERVAL_MS;
     await ctx.db.patch(state._id, {
       cursor: args.cursor ?? undefined,
       attemptId: undefined,
@@ -212,6 +260,13 @@ export const finishPull = internalMutation({
       authFailureCount: undefined,
       lastError: undefined,
     });
+    if (state.webhookPullAt !== undefined) {
+      // A webhook arrived during this pull and its own pull found the lease
+      // taken: pull once more so the change isn't left for the backup poll.
+      await ctx.scheduler.runAfter(0, internal.domains.tasks.syncActions.pullConnection, {
+        connectionId: args.connectionId,
+      });
+    }
     if (state.fullPass) {
       await ctx.scheduler.runAfter(0, internal.domains.tasks.sync.sweepUnseen, {
         connectionId: args.connectionId,

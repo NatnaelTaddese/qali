@@ -173,6 +173,8 @@ export function fakePlugin(
     name: `Fake ${id}`,
     capabilities: { ...LOCAL_TASK_CAPABILITIES, subtasks, richNotes: false, maxReminders: 2 },
     auth: { kind: "none" },
+    pullIntervalMinutes: 10,
+    webhookBackupIntervalMinutes: 180,
     createClient: () => server().client(),
   };
 }

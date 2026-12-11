@@ -245,3 +245,80 @@ struct DockGlyph: View, Animatable {
     Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
   }
 }
+
+/// Qali's ghost for the assistant's corner button, in the dock's style: a
+/// round outline as heavy as the dock glyphs with solid eyes and red
+/// cheeks at rest, and a solid ghost (eyes punched out) while the panel is
+/// out. It pops in like a dock glyph and blinks as it lands.
+struct MascotGlyph: View, Animatable {
+  /// 0 outline, 1 solid; a spring may carry it past 1 for the pop.
+  var fill: Double
+  /// 0 → 1 after it fills: one blink.
+  var beat: Double
+
+  var animatableData: AnimatablePair<Double, Double> {
+    get { AnimatablePair(fill, beat) }
+    set {
+      fill = newValue.first
+      beat = newValue.second
+    }
+  }
+
+  /// The dock's 2.6-on-24 stroke, on the mascot's 236 grid, a touch lighter
+  /// because the ghost is drawn larger.
+  private static let stroke = StrokeStyle(lineWidth: 24, lineCap: .round, lineJoin: .round)
+  /// Two small red cheeks under the eyes: the ghost's one accent.
+  private static let cheeks: Path = {
+    var path = Path()
+    path.addEllipse(in: CGRect(x: 82, y: 150, width: 24, height: 13))
+    path.addEllipse(in: CGRect(x: 130, y: 154, width: 24, height: 13))
+    return path
+  }()
+
+  var body: some View {
+    Canvas { context, size in
+      let grid = Mascot.size
+      context.scaleBy(x: size.width / grid, y: size.height / grid)
+      let shown = min(max(fill, 0), 1)
+      let beat = min(max(beat, 0), 1)
+      // Inset so the outline's stroke stays inside the frame.
+      let inset = CGAffineTransform(translationX: grid / 2, y: grid / 2)
+        .scaledBy(x: 0.92, y: 0.92)
+        .translatedBy(x: -grid / 2, y: -grid / 2)
+      let body = Mascot.body.applying(inset)
+      if shown < 1 {
+        var line = context
+        line.opacity = 1 - shown
+        line.stroke(body, with: .foreground, style: Self.stroke)
+        line.fill(eyes(open: 1).applying(inset), with: .foreground)
+        line.fill(Self.cheeks.applying(inset), with: .color(DockInk.red))
+      }
+      if shown > 0 {
+        var solid = context
+        solid.opacity = shown
+        let scale = 0.78 + 0.22 * max(fill, 0)
+        solid.translateBy(x: grid / 2, y: grid / 2)
+        solid.scaleBy(x: scale, y: scale)
+        solid.translateBy(x: -grid / 2, y: -grid / 2)
+        solid.fill(body, with: .foreground)
+        var punch = solid
+        punch.blendMode = .destinationOut
+        // One blink: the eyes close halfway through the beat and open again.
+        punch.fill(eyes(open: 1 - 0.85 * sin(beat * .pi)).applying(inset), with: .color(.black))
+        solid.fill(Self.cheeks.applying(inset), with: .color(DockInk.red))
+      }
+    }
+    .accessibilityHidden(true)
+  }
+
+  /// The eyes, squashed toward their middles by `open` (1 wide open).
+  private func eyes(open: Double) -> Path {
+    var path = Path()
+    for eye in Mascot.eyes {
+      let height = max(eye.height * open, 6)
+      let rect = CGRect(x: eye.minX, y: eye.midY - height / 2, width: eye.width, height: height)
+      path.addRoundedRect(in: rect, cornerSize: CGSize(width: 14, height: min(14, height / 2)))
+    }
+    return path
+  }
+}

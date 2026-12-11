@@ -120,15 +120,12 @@ struct TypingBubble: View {
 }
 
 /// Qali's face: the web's mascot glyph (apps/web mascot-glyph.tsx), the
-/// plump two-curl ghost, as a SwiftUI shape with its eyes knocked out.
-nonisolated struct MascotShape: Shape {
-  /// The outline only (with solid eyes), for the toolbar at rest.
-  var outline = false
+/// plump two-curl ghost, on its 236-point grid. `MascotGlyph` draws it.
+nonisolated enum Mascot {
+  /// The grid the paths are drawn on.
+  static let size: CGFloat = 236
 
-  func path(in rect: CGRect) -> Path {
-    let scale = min(rect.width, rect.height) / 236
-    let transform = CGAffineTransform(translationX: rect.midX - 118 * scale, y: rect.midY - 118 * scale)
-      .scaledBy(x: scale, y: scale)
+  static let body: Path = {
     var body = Path()
     body.move(to: CGPoint(x: 40, y: 118))
     let curves: [(CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat)] = [
@@ -140,13 +137,12 @@ nonisolated struct MascotShape: Shape {
       body.addCurve(to: CGPoint(x: c.4, y: c.5), control1: CGPoint(x: c.0, y: c.1), control2: CGPoint(x: c.2, y: c.3))
     }
     body.closeSubpath()
-    var eyes = Path()
-    eyes.addRoundedRect(in: CGRect(x: 80, y: 88, width: 28, height: 54), cornerSize: CGSize(width: 14, height: 14))
-    eyes.addRoundedRect(in: CGRect(x: 128, y: 92, width: 28, height: 54), cornerSize: CGSize(width: 14, height: 14))
-    let shape =
-      outline
-      ? body.strokedPath(StrokeStyle(lineWidth: 15, lineJoin: .round)).union(eyes)
-      : body.subtracting(eyes)
-    return shape.applying(transform)
-  }
+    return body
+  }()
+
+  /// The two eyes, each as its own rect so they can blink.
+  static let eyes = [
+    CGRect(x: 80, y: 88, width: 28, height: 54),
+    CGRect(x: 128, y: 92, width: 28, height: 54),
+  ]
 }

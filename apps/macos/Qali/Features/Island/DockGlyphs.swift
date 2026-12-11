@@ -312,3 +312,92 @@ struct MascotGlyph: View, Animatable {
     return path
   }
 }
+
+/// The toolbar's notification bell in the dock's style: a round 2.6 outline
+/// at rest and a solid bell while the feed is open, with a red dot (punched
+/// clear of the bell) for unread notifications. It swings as it fills and
+/// whenever a new notification arrives.
+struct BellGlyph: View, Animatable {
+  /// 0 outline, 1 solid; a spring may carry it past 1 for the pop.
+  var fill: Double
+  /// 0 → 1: one swing, dying away.
+  var beat: Double
+  /// 0 → 1: the unread dot, popping in.
+  var dot: Double
+
+  var animatableData: AnimatablePair<AnimatablePair<Double, Double>, Double> {
+    get { AnimatablePair(AnimatablePair(fill, beat), dot) }
+    set {
+      fill = newValue.first.first
+      beat = newValue.first.second
+      dot = newValue.second
+    }
+  }
+
+  private static let stroke = StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round)
+
+  /// The bell's cup, flaring at the rim.
+  private static let cup: Path = {
+    var path = Path()
+    path.move(to: CGPoint(x: 5, y: 17.5))
+    path.addLine(to: CGPoint(x: 6.5, y: 15.8))
+    path.addArc(tangent1End: CGPoint(x: 6.5, y: 5.5), tangent2End: CGPoint(x: 17.5, y: 5.5), radius: 5.5)
+    path.addArc(tangent1End: CGPoint(x: 17.5, y: 5.5), tangent2End: CGPoint(x: 17.5, y: 15.8), radius: 5.5)
+    path.addLine(to: CGPoint(x: 17.5, y: 15.8))
+    path.addLine(to: CGPoint(x: 19, y: 17.5))
+    path.closeSubpath()
+    return path
+  }()
+
+  /// The handle on top and the clapper under the rim.
+  private static let parts: Path = {
+    var path = Path()
+    path.addLines([CGPoint(x: 12, y: 3), CGPoint(x: 12, y: 5.5)])
+    path.move(to: CGPoint(x: 9.8, y: 20.3))
+    path.addQuadCurve(to: CGPoint(x: 14.2, y: 20.3), control: CGPoint(x: 12, y: 22.9))
+    return path
+  }()
+
+  var body: some View {
+    Canvas { context, size in
+      context.scaleBy(x: size.width / 24, y: size.height / 24)
+      let shown = min(max(fill, 0), 1)
+      let beat = min(max(beat, 0), 1)
+      // A swing from the handle that dies away.
+      let swing = 16 * sin(beat * .pi * 3) * (1 - beat)
+      var bell = context
+      bell.translateBy(x: 12, y: 3)
+      bell.rotate(by: .degrees(swing))
+      bell.translateBy(x: -12, y: -3)
+      if shown < 1 {
+        var line = bell
+        line.opacity *= 1 - shown
+        line.stroke(Self.cup, with: .foreground, style: Self.stroke)
+        line.stroke(Self.parts, with: .foreground, style: Self.stroke)
+      }
+      if shown > 0 {
+        var solid = bell
+        solid.opacity *= shown
+        let scale = 0.78 + 0.22 * max(fill, 0)
+        solid.translateBy(x: 12, y: 12)
+        solid.scaleBy(x: scale, y: scale)
+        solid.translateBy(x: -12, y: -12)
+        solid.fill(Self.cup, with: .foreground)
+        solid.stroke(Self.cup, with: .foreground, style: Self.stroke)
+        solid.stroke(Self.parts, with: .foreground, style: Self.stroke)
+      }
+      let dot = max(dot, 0)
+      if dot > 0 {
+        var punch = context
+        punch.blendMode = .destinationOut
+        punch.fill(Self.circle(18.6, 5.4, 4.1 * min(dot, 1)), with: .color(.black))
+        context.fill(Self.circle(18.6, 5.4, 2.6 * dot), with: .color(DockInk.red))
+      }
+    }
+    .accessibilityHidden(true)
+  }
+
+  private static func circle(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> Path {
+    Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+  }
+}

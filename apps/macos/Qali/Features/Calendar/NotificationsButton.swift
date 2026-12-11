@@ -9,6 +9,10 @@ struct NotificationsButton: View {
   let navigation: CalendarNavigation
   let island: Island
   @State private var isOpen = false
+  @State private var fill: Double = 0
+  @State private var swing: Double = 1
+  @State private var dot: Double = 0
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var unread: Int { data.unreadNotificationCount }
 
@@ -16,9 +20,30 @@ struct NotificationsButton: View {
     Button {
       isOpen.toggle()
     } label: {
-      Image(systemName: unread > 0 ? "bell.badge" : "bell")
-        .symbolRenderingMode(.hierarchical)
-        .contentTransition(.symbolEffect(.replace))
+      // The dock's soft line bell: solid while the feed is open, a red dot
+      // for unread, and a swing when it opens or something new comes in.
+      BellGlyph(fill: fill, beat: swing, dot: dot)
+        .frame(width: 18, height: 18)
+    }
+    .onAppear {
+      fill = isOpen ? 1 : 0
+      dot = unread > 0 ? 1 : 0
+    }
+    .onChange(of: isOpen) { _, open in
+      if reduceMotion {
+        withAnimation(.easeInOut(duration: 0.2)) { fill = open ? 1 : 0 }
+      } else if open {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.55)) { fill = 1 }
+        ring()
+      } else {
+        withAnimation(.easeOut(duration: 0.25)) { fill = 0 }
+      }
+    }
+    .onChange(of: unread) { old, new in
+      withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.3, dampingFraction: 0.5)) {
+        dot = new > 0 ? 1 : 0
+      }
+      if new > old { ring() }
     }
     .accessibilityLabel(
       unread > 9 ? "Notifications, 10 or more unread" : unread > 0 ? "Notifications, \(unread) unread" : "Notifications"
@@ -30,6 +55,20 @@ struct NotificationsButton: View {
       }
     }
     #if DEBUG
+      // `-QaliBell unread` shows the unread dot, `-QaliBell open` opens the
+      // feed two seconds after launch, for captures of the bell.
+      .task {
+        switch UserDefaults.standard.string(forKey: "QaliBell") {
+        case "unread":
+          try? await Task.sleep(for: .seconds(2))
+          withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { dot = 1 }
+          ring()
+        case "open":
+          try? await Task.sleep(for: .seconds(2))
+          isOpen = true
+        default: break
+        }
+      }
       // `-QaliReveal notification` opens the newest event reminder three
       // seconds after launch, as clicking it in the feed does;
       // `-QaliReveal "<title>"` reaches for a loaded event by title the
@@ -47,6 +86,13 @@ struct NotificationsButton: View {
         }
       }
     #endif
+  }
+
+  /// One swing of the bell, unless motion is reduced.
+  private func ring() {
+    guard !reduceMotion else { return }
+    swing = 0
+    withAnimation(.easeOut(duration: 0.8).delay(0.06)) { swing = 1 }
   }
 
   private func open(_ row: NotificationRow) {

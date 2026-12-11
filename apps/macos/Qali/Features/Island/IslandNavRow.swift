@@ -153,7 +153,7 @@ private struct IslandNavButton: View {
           spin: spinning ? .degrees(timeline.date.timeIntervalSinceReferenceDate * 400) : .zero
         )
       }
-      .frame(width: 18, height: 18)
+      .frame(width: 20, height: 20)
       .foregroundStyle(lit || hovering ? Palette.foreground : Palette.mutedForeground)
       .frame(width: 34, height: 34)
       .overlay(alignment: .topTrailing) {
@@ -164,7 +164,7 @@ private struct IslandNavButton: View {
             .padding(.horizontal, 3)
             .frame(minWidth: 11, minHeight: 11)
             .background(Palette.primary, in: .capsule)
-            .offset(x: -4, y: 5)
+            .offset(x: -3, y: 4)
         }
       }
       .background {

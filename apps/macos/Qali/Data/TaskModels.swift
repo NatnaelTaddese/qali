@@ -8,6 +8,7 @@ extension ConvexAPI {
   static let getTask = "domains/tasks/queries:getTask"
   static let createTask = "domains/tasks/mutations:createTask"
   static let updateTask = "domains/tasks/mutations:updateTask"
+  static let moveTask = "domains/tasks/mutations:moveTask"
   static let setTaskStatus = "domains/tasks/mutations:setTaskStatus"
   static let trashTask = "domains/tasks/mutations:trashTask"
   static let restoreTask = "domains/tasks/mutations:restoreTask"
@@ -104,6 +105,8 @@ nonisolated struct TaskItem: Codable, Hashable, Identifiable, Sendable {
     return TaskSchedule(startMs: start, endMs: end)
   }
   var isAllDay: Bool { dueAllDay ?? true }
+  /// Undated, or due on a day rather than at a time: ordered by hand.
+  var isUntimed: Bool { dueMs == nil || isAllDay }
 }
 
 /// `getTask`: a task with its subtasks.

@@ -125,6 +125,7 @@ can be checked without signing in again or clicking through:
 | `-QaliIsland account\|search\|event\|create\|tasks` | Open that island panel a moment after launch (`create` lands on the next free half hour, as the + button does) |
 | `-QaliTask "Book flights"` | With `-QaliIsland tasks`, open the task with that title instead of the list |
 | `-QaliQuickAdd "call Sam fri 3pm"` | With `-QaliIsland tasks`, type that into the quick-add line to show what it reads |
+| `-QaliPanelDrop "Renew passport\|today\|1"` | With `-QaliIsland tasks`, pick that task up in the Tasks panel and hold the rows open at that gap of a section (`overdue`, `today`, `inbox`, or `day:<ms>`), then drop it there |
 | `-QaliTaskDrop "Groceries\|2\|14.5"` | Three seconds after launch, hold that task over the page's third day at 2:30 PM for four seconds (the drop ghost), then drop it there as a time block |
 | `-tasksPanelTab today\|upcoming` | Open the Tasks face on that tab |
 | `-QaliSearch Lunch` | With `-QaliIsland search`, type that query and pick the first match (reveals and flashes it on the grid) |

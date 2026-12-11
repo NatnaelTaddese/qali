@@ -57,7 +57,9 @@ struct TimeGrid: View {
     let stripBounds = StripBounds(first: strip.first ?? .now, last: strip.last ?? .now)
     let buckets = bucketDayEvents(days: strip, events: drag.apply(to: laidOut))
     let taskBuckets = TaskCalendarBuckets.make(days: strip, tasks: taskRows, zone: zone)
-    let allDay = layoutAllDayEvents(days: strip, events: buckets.allDayEvents, zone: zone)
+    let allDayEvents = layoutAllDayEvents(days: strip, events: buckets.allDayEvents, zone: zone)
+    // A day's all-day tasks share the band, in the lanes its events leave.
+    let allDay = allDayEvents + TaskCalendarBuckets.bandLayouts(taskBuckets.allDay, events: allDayEvents)
     let metrics = visibleAllDayMetrics(allDay, visibleStartIdx: side, visibleEndIdx: side + columns - 1)
     let ghost = allDayGhost(strip: strip, layouts: allDay, laneCount: metrics.laneCount)
     // A ghost on the page may need a row of its own, open or closed.
@@ -83,18 +85,11 @@ struct TimeGrid: View {
                     DayHeader(day: day, navigation: navigation, zoom: zoom, onPage: visible.contains(index))
                       .frame(width: column, height: GridMetrics.headerHeight, alignment: .leading)
                       .overlay(alignment: .trailing) {
-                        if painting {
-                          if day.ms >= zone.startOfDay(.now).ms,
-                            data.booking.availability(on: day, zone: zone).isOverride
-                          {
-                            UseWeeklyButton { data.booking.resetDay(day, zone: zone) }
-                              .padding(.trailing, 6)
-                          }
-                        } else {
-                          DayTaskPill(
-                            tasks: taskBuckets.allDay[index], column: column, navigation: navigation, data: data.tasks
-                          )
-                          .padding(.trailing, TaskPill.edgeInset + 2)
+                        if painting, day.ms >= zone.startOfDay(.now).ms,
+                          data.booking.availability(on: day, zone: zone).isOverride
+                        {
+                          UseWeeklyButton { data.booking.resetDay(day, zone: zone) }
+                            .padding(.trailing, 6)
                         }
                       }
                   }
@@ -110,6 +105,7 @@ struct TimeGrid: View {
               hiddenCount: metrics.hiddenEventCount,
               expanded: expanded,
               data: data,
+              navigation: navigation,
               scroller: scroller,
               track: track,
               peek: railPeek
@@ -668,6 +664,7 @@ private struct AllDayBand: View {
   let hiddenCount: Int
   let expanded: Bool
   let data: CalendarData
+  let navigation: CalendarNavigation
   let scroller: StripScroller
   let track: StripGeometry
   /// For the rail's collapse handle, level with the expand toggle.
@@ -709,8 +706,23 @@ private struct AllDayBand: View {
 
       StripTrack(scroller: scroller, geometry: track) {
         ZStack(alignment: .topLeading) {
+          let bandTasks = Dictionary(
+            data.tasks.calendarRows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
+          )
           ForEach(layouts, id: \.event.id) { layout in
-            if expanded || layout.lane < allDayCollapsedLanes {
+            if expanded || layout.lane < allDayCollapsedLanes,
+              let taskId = layout.event.taskId, let task = bandTasks[taskId]
+            {
+              TaskPill(
+                task: task, list: data.tasks.list(id: task.listId), trailing: nil, overdue: false,
+                tasks: data.tasks, navigation: navigation, fill: true
+              )
+              .frame(width: max(column - 8, 0))
+              .offset(
+                x: column * CGFloat(layout.startIdx) + 4,
+                y: allDayBandPadding + Double(layout.lane) * (allDayEventHeight + allDayEventGap)
+              )
+            } else if expanded || layout.lane < allDayCollapsedLanes, layout.event.taskId == nil {
               let width = max(column * CGFloat(layout.endIdx - layout.startIdx + 1) - 8, 0)
               AllDayCard(
                 event: layout.event,
@@ -1093,7 +1105,7 @@ private struct TimedEvents: View {
         let item = piece.item
         let box = Self.box(for: item, column: column, dayHeight: dayHeight, laneLayout: laneLayout)
         let dragging = drag.draggingId == item.event.id
-        let block = item.event.taskBlockId.flatMap { blockTasks[$0] }
+        let block = item.event.taskId.flatMap { blockTasks[$0] }
         let editable = block.map { data.tasks.list(id: $0.listId)?.writable ?? false } ?? data.canReschedule(item.event)
         Group {
           if let block {
@@ -1187,7 +1199,7 @@ private struct TimedEvents: View {
           at: value.location,
           in: geometry,
           save: { [data, navigation] event, times in
-            if let taskId = event.taskBlockId {
+            if let taskId = event.taskId {
               try await data.tasks.schedule(taskId, TaskSchedule(startMs: times.startMs, endMs: times.endMs))
             } else {
               try await data.updateEventTime(event, startMs: times.startMs, endMs: times.endMs, zone: navigation.zone)
@@ -1196,7 +1208,7 @@ private struct TimedEvents: View {
           failed: { [data] error in
             print("updateEventTime failed:", error)
             data.announce(
-              event.taskBlockId == nil
+              event.taskId == nil
                 ? "Couldn't reschedule \(event.title)." : TasksData.failure("move \(event.title)", error)
             )
           }

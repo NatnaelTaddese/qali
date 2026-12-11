@@ -63,7 +63,7 @@ struct TaskCalendarTests {
     #expect(buckets.timed[0].isEmpty)
     let events = TaskCalendarBuckets.blockEvents([blocked])
     #expect(events.count == 1)
-    #expect(events[0].taskBlockId == "blocked")
+    #expect(events[0].taskId == "blocked")
     #expect(events[0].startMs == at(0, 10))
     #expect(events[0].allDay == false)
   }
@@ -74,9 +74,27 @@ struct TaskCalendarTests {
     #expect(TaskCalendarBuckets.blockEvents([record, empty]).isEmpty)
   }
 
+  @Test func allDayTasksFillTheLanesEventsLeaveFree() {
+    let span = CalendarEvent(id: "trip", startMs: 0, endMs: 1, allDay: true, status: "confirmed")
+    let single = CalendarEvent(id: "holiday", startMs: 0, endMs: 1, allDay: true, status: "confirmed")
+    // The trip covers both days in lane 0; the holiday takes lane 1 on day 1.
+    let events = [
+      AllDayEventLayout(event: span, startIdx: 0, endIdx: 1, lane: 0),
+      AllDayEventLayout(event: single, startIdx: 1, endIdx: 1, lane: 1),
+    ]
+    let thursdayUTC = utcMidnight(of: days[1], zone: zone)
+    let layouts = TaskCalendarBuckets.bandLayouts(
+      [[task("a")], [task("b", due: thursdayUTC), task("c", due: thursdayUTC)]],
+      events: events
+    )
+    #expect(layouts.map { "\($0.event.taskId!)@\($0.startIdx):\($0.lane)" } == ["a@0:1", "b@1:2", "c@1:3"])
+    #expect(layouts[1].event.allDay)
+    #expect(layouts[1].event.startMs == thursdayUTC)
+  }
+
   @Test func realEventsAreNotTaskBlocks() {
     let event = CalendarEvent(id: "task:abc", startMs: 0, endMs: 1, allDay: false, status: "confirmed")
-    #expect(event.taskBlockId == nil)
+    #expect(event.taskId == nil)
   }
 
   @Test func pillsDueTogetherStackDownwards() {

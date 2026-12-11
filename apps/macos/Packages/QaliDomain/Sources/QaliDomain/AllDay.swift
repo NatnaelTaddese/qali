@@ -60,6 +60,13 @@ public struct AllDayEventLayout<E: CalendarEventLike> {
   public var startIdx: Int
   public var endIdx: Int
   public var lane: Int
+
+  public init(event: E, startIdx: Int, endIdx: Int, lane: Int) {
+    self.event = event
+    self.startIdx = startIdx
+    self.endIdx = endIdx
+    self.lane = lane
+  }
 }
 
 /// Pack spanning all-day events into the first free non-overlapping lane.

@@ -422,8 +422,10 @@ export async function moveTaskCore(
   const neighbour = async (id: Id<"tasks"> | null | undefined) => {
     if (!id) return null;
     const row = await ownedTask(ctx, userId, id);
-    // Only siblings order against each other.
-    if (row.listId !== listId || row.parentTaskId !== task.parentTaskId) return null;
+    // Subtasks order only against their siblings. Top-level tasks may order
+    // against another list's: the Today and Upcoming views mix lists, and
+    // sort keys share one key space, so a drop there lands where it was let go.
+    if (row.parentTaskId !== task.parentTaskId) return null;
     return row.sortKey;
   };
   const sortKey = keyBetweenNeighbours(

@@ -91,6 +91,26 @@
       }
     }
 
+    /// Moves a task between two others, as moveTask does: the samples are
+    /// put in key order with it moved, then numbered afresh.
+    func move(_ id: String, prev: String?, next: String?) {
+      var order = tasks.sorted { $0.sortKey < $1.sortKey }.map(\.id)
+      guard let from = order.firstIndex(of: id) else { return }
+      order.remove(at: from)
+      if let prev, let index = order.firstIndex(of: prev) {
+        order.insert(id, at: index + 1)
+      } else if let next, let index = order.firstIndex(of: next) {
+        order.insert(id, at: index)
+      } else {
+        order.insert(id, at: from)
+      }
+      for (rank, taskId) in order.enumerated() {
+        if let index = tasks.firstIndex(where: { $0.id == taskId }) {
+          tasks[index].sortKey = String(format: "k%04d", rank)
+        }
+      }
+    }
+
     func create(_ parsed: QuickAddResult, listId: String?, parentId: String?) -> String {
       nextId += 1
       let id = "f\(nextId)"

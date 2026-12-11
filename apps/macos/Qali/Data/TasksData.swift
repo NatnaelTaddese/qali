@@ -19,6 +19,14 @@ final class TasksData {
   /// Time blocks set here and still on their way to the backend; nil inside
   /// takes a block away.
   private var scheduleOverrides: [String: TaskSchedule?] = [:]
+  /// Drops in the Tasks panel still on their way: a new due date, and the
+  /// rows the task now sits between.
+  private struct Placement {
+    var due: TaskDue?
+    var prev: String?
+    var next: String?
+  }
+  private var placements: [String: Placement] = [:]
   /// Tasks deleted here, hidden until the server drops them.
   private var trashed: Set<String> = []
   /// Shows a line above the island (CalendarData's notice).
@@ -115,6 +123,10 @@ final class TasksData {
     return source.compactMap { row in
       guard seen.insert(row.id).inserted, !trashed.contains(row.id) else { return nil }
       var row = row
+      if let due = placements[row.id]?.due {
+        row.dueMs = due.ms
+        row.dueAllDay = due.allDay
+      }
       if let schedule = scheduleOverrides[row.id] {
         row.scheduledStartMs = schedule?.startMs
         row.scheduledEndMs = schedule?.endMs
@@ -174,9 +186,28 @@ final class TasksData {
       }
     }
     out.overdue.sort(by: Self.dueOrder)
-    out.today.sort(by: Self.dueOrder)
-    out.undated.sort { $0.sortKey < $1.sortKey }
-    out.upcoming = upcoming.keys.sorted().map { DaySection(day: $0, tasks: upcoming[$0]!.sorted(by: Self.dueOrder)) }
+    out.today = placed(out.today.sorted(by: Self.dueOrder))
+    out.undated = placed(out.undated.sorted { $0.sortKey < $1.sortKey })
+    out.upcoming = upcoming.keys.sorted().map { DaySection(day: $0, tasks: placed(upcoming[$0]!.sorted(by: Self.dueOrder))) }
+    return out
+  }
+
+  /// `rows` with tasks dropped here but not yet synced moved to where they
+  /// were let go.
+  private func placed(_ rows: [TaskItem]) -> [TaskItem] {
+    guard !placements.isEmpty else { return rows }
+    var out = rows
+    for (id, placement) in placements {
+      guard let from = out.firstIndex(where: { $0.id == id }), out[from].isUntimed else { continue }
+      let task = out.remove(at: from)
+      if let prev = placement.prev, let index = out.firstIndex(where: { $0.id == prev }) {
+        out.insert(task, at: index + 1)
+      } else if let next = placement.next, let index = out.firstIndex(where: { $0.id == next }) {
+        out.insert(task, at: index)
+      } else {
+        out.insert(task, at: from)
+      }
+    }
     return out
   }
 
@@ -186,14 +217,12 @@ final class TasksData {
     return (sections.overdue + sections.today).count { !$0.isDone }
   }
 
-  /// Timed tasks by their time, then all-day ones; within each, higher
-  /// priority first, then the list's own order.
+  /// Timed tasks by their time, then all-day ones by date and then in the
+  /// order they were dragged into (their sort keys).
   private static func dueOrder(_ a: TaskItem, _ b: TaskItem) -> Bool {
     let aDay = a.isAllDay, bDay = b.isAllDay
     if aDay != bDay { return !aDay }
-    if !aDay, let x = a.dueMs, let y = b.dueMs, x != y { return x < y }
-    if aDay, let x = a.dueMs, let y = b.dueMs, x != y { return x < y }
-    if a.priority != b.priority { return a.priority > b.priority }
+    if let x = a.dueMs, let y = b.dueMs, x != y { return x < y }
     return a.sortKey < b.sortKey
   }
 
@@ -296,6 +325,41 @@ final class TasksData {
         }
       } catch {
         announce?(Self.failure("save the task", error))
+      }
+    }
+  }
+
+  /// Puts a task dropped in the Tasks panel where it was let go: on `due`'s
+  /// day when that is set, and (an untimed one) between `prev` and `next`.
+  func place(_ task: TaskItem, due: TaskDue?, prev: String?, next: String?, zone: WorkingZone) {
+    let reorder = due.map(\.allDay) ?? task.isUntimed
+    placements[task.id] = Placement(due: due, prev: prev, next: next)
+    #if DEBUG
+      if let fixture {
+        if let due { fixture.update(task.id, TaskEdit(due: .some(due))) }
+        if reorder { fixture.move(task.id, prev: prev, next: next) }
+        placements[task.id] = nil
+        return
+      }
+    #endif
+    let zoneId = zone.identifier
+    let client = client
+    Task {
+      // The synced rows have caught up by the time both calls return.
+      defer { placements[task.id] = nil }
+      do {
+        if let due {
+          let _: IgnoredResult = try await Self.call(client, ConvexAPI.updateTask) {
+            ["taskId": task.id, "due": ["ms": due.ms, "allDay": due.allDay] as [String: ConvexEncodable?], "timeZone": zoneId]
+          }
+        }
+        if reorder {
+          let _: IgnoredResult = try await Self.call(client, ConvexAPI.moveTask) {
+            ["taskId": task.id, "prevTaskId": prev, "nextTaskId": next]
+          }
+        }
+      } catch {
+        announce?(Self.failure("move \(task.title)", error))
       }
     }
   }

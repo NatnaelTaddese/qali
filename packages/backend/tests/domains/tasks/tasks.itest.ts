@@ -194,6 +194,23 @@ describe("local tasks", () => {
     expect(moved).toBe(work);
   });
 
+  test("a reorder can order a task against another list's tasks", async () => {
+    const t = setup();
+    const work = await t.run((ctx) => createListCore(ctx, USER, { name: "Work" }));
+    const inboxTask = await t.run((ctx) => createTaskCore(ctx, USER, { title: "inbox" }));
+    const first = await t.run((ctx) => createTaskCore(ctx, USER, { title: "first", listId: work }));
+    const second = await t.run((ctx) => createTaskCore(ctx, USER, { title: "second", listId: work }));
+    const key = (id: typeof first) => t.run(async (ctx) => (await ctx.db.get(id))!.sortKey);
+    // A mixed view shows [second, first]; the Inbox task is dropped between them.
+    await t.run((ctx) =>
+      moveTaskCore(ctx, USER, { taskId: inboxTask, prevTaskId: second, nextTaskId: first }),
+    );
+    const [k, lo, hi] = [await key(inboxTask), await key(second), await key(first)];
+    expect(lo < k && k < hi).toBe(true);
+    expect(await t.run(async (ctx) => (await ctx.db.get(inboxTask))!.listId)).not.toBe(work);
+
+  });
+
   test("deleting a list drains its tasks into the Inbox in batches", async () => {
     vi.useFakeTimers();
     const t = setup();

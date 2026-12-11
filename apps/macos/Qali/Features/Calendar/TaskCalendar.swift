@@ -7,8 +7,8 @@ import UniformTypeIdentifiers
 // like one. Otherwise a task is not a meeting, so it never takes an event's
 // place: it is a small rounded pill pinned to the right edge of its day,
 // out of the way of the event titles on the left. A task due at a time sits
-// at that minute in the hours; one due on a day sits in the day's header,
-// across from the date.
+// at that minute in the hours; one due on a day sits in the all-day band,
+// in the lanes the day's all-day events leave free.
 
 /// The strip's tasks, sorted onto its days.
 struct TaskCalendarBuckets: Equatable {
@@ -43,6 +43,31 @@ struct TaskCalendarBuckets: Equatable {
     return out
   }
 
+  /// Each day's all-day tasks in the band, in the lanes its all-day events
+  /// leave free: the events keep their lanes, and the tasks fill in below
+  /// and between them, a lane each.
+  static func bandLayouts(
+    _ allDay: [[TaskItem]],
+    events: [AllDayEventLayout<CalendarEvent>]
+  ) -> [AllDayEventLayout<CalendarEvent>] {
+    var out: [AllDayEventLayout<CalendarEvent>] = []
+    for (index, tasks) in allDay.enumerated() where !tasks.isEmpty {
+      let taken = Set(events.filter { $0.startIdx <= index && index <= $0.endIdx }.map(\.lane))
+      var lane = 0
+      for task in tasks {
+        while taken.contains(lane) { lane += 1 }
+        let dueMs = task.dueMs ?? 0
+        let event = CalendarEvent(
+          id: CalendarEvent.taskBlockPrefix + task.id, startMs: dueMs, endMs: dueMs + msPerDay, allDay: true,
+          summary: task.title, status: task.isDone ? "completed" : "confirmed", eventType: CalendarEvent.taskBlockType
+        )
+        out.append(AllDayEventLayout(event: event, startIdx: index, endIdx: index, lane: lane))
+        lane += 1
+      }
+    }
+    return out
+  }
+
   /// Blocked tasks as stand-in events, so they share the events' lanes and
   /// drag code. Completed history records are left out: the task itself
   /// carries the block.
@@ -61,8 +86,9 @@ extension CalendarEvent {
   static let taskBlockPrefix = "task:"
   static let taskBlockType = "qaliTask"
 
-  /// The task this stand-in is the block of; nil for a real event.
-  var taskBlockId: String? {
+  /// The task this stands in for (a block, or a day in the all-day band);
+  /// nil for a real event.
+  var taskId: String? {
     guard eventType == Self.taskBlockType, id.hasPrefix(Self.taskBlockPrefix) else { return nil }
     return String(id.dropFirst(Self.taskBlockPrefix.count))
   }
@@ -170,57 +196,10 @@ struct TaskMarkers: View {
   }
 }
 
-/// A day's all-day tasks in its header, opposite the date: the first, and
-/// how many more there are. The title opens that task; the count opens the
-/// island's Tasks.
-struct DayTaskPill: View {
-  let tasks: [TaskItem]
-  let column: CGFloat
-  let navigation: CalendarNavigation
-  let data: TasksData
-
-  @Environment(Island.self) private var island
-
-  var body: some View {
-    if let first = tasks.first {
-      let more = tasks.count - 1
-      // Room left by the weekday and the number on the left.
-      let room = column - 88
-      if room >= 64 {
-        TaskPill(
-          task: first,
-          list: data.list(id: first.listId),
-          trailing: more > 0 ? "+\(more)" : nil,
-          overdue: false,
-          tasks: data,
-          navigation: navigation,
-          trailingAction: more > 0 ? { island.open(.tasks) } : nil
-        )
-        .frame(maxWidth: room, alignment: .trailing)
-      } else {
-        // Too narrow for a title: the count alone, which opens Tasks.
-        Button {
-          if tasks.count == 1 { island.open(.task(first.id)) } else { island.open(.tasks) }
-        } label: {
-          HStack(spacing: 3) {
-            Image(systemName: tasks.allSatisfy(\.isDone) ? "checkmark.circle.fill" : "circle")
-              .font(.system(size: 10, weight: .semibold))
-            Text("\(tasks.count)").font(.sans(TextSize.xs, .medium))
-          }
-          .padding(.horizontal, 6)
-          .frame(height: TaskPill.height)
-          .modifier(TaskPillChrome(done: false))
-        }
-        .buttonStyle(.plain)
-        .help(tasks.count == 1 ? first.title : "\(tasks.count) tasks")
-      }
-    }
-  }
-}
-
-/// One task as a rounded pill: its tick, its title and a short trailing
-/// text (a time, or "+2"). The tick completes it; the title opens it in
-/// the island.
+/// One task as a rounded pill: its tick, its title and, for a timed one,
+/// its time. The tick completes it; the title opens it in the island.
+/// Filling, it stretches to the width it is given (a day in the all-day
+/// band) with the title on the left.
 struct TaskPill: View {
   static let height: CGFloat = 20
   /// Gap kept between a pill and its day's right edge.
@@ -232,8 +211,7 @@ struct TaskPill: View {
   let overdue: Bool
   let tasks: TasksData
   let navigation: CalendarNavigation
-  /// Set to make the trailing text a button of its own.
-  var trailingAction: (() -> Void)?
+  var fill = false
 
   @Environment(Island.self) private var island
   @State private var hovering = false
@@ -256,34 +234,23 @@ struct TaskPill: View {
             .font(.sans(TextSize.xs, .medium))
             .strikethrough(task.isDone, color: Palette.mutedForeground)
             .lineLimit(1)
-          if let trailing, trailingAction == nil {
+          if let trailing {
             Text(trailing)
               .font(.sans(TextSize.xs))
               .foregroundStyle(overdue ? Palette.event(.event1) : Palette.mutedForeground)
               .lineLimit(1)
               .fixedSize()
           }
+          if fill { Spacer(minLength: 0) }
         }
         .frame(maxHeight: .infinity)
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
-      if let trailing, let trailingAction {
-        Button(action: trailingAction) {
-          Text(trailing)
-            .font(.sans(10, .medium))
-            .foregroundStyle(Palette.mutedForeground)
-            .padding(.horizontal, 4)
-            .frame(height: 14)
-            .background(Palette.foreground.opacity(0.08), in: .capsule)
-            .fixedSize()
-        }
-        .buttonStyle(.plain)
-        .help("Open Tasks")
-      }
     }
     .padding(.leading, 2)
-    .padding(.trailing, trailingAction == nil ? 8 : 3)
+    .padding(.trailing, 8)
+    .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
     .frame(height: Self.height)
     .modifier(TaskPillChrome(done: task.isDone, hovering: hovering))
     // Dragged onto the hours, it gets a time block there.
@@ -298,7 +265,7 @@ struct TaskPill: View {
   private var help: String {
     var parts = [task.title]
     if let list { parts.append(list.name) }
-    if let trailing, trailingAction == nil { parts.append(overdue ? "overdue, \(trailing)" : trailing) }
+    if let trailing { parts.append(overdue ? "overdue, \(trailing)" : trailing) }
     return parts.joined(separator: " · ")
   }
 }
@@ -449,9 +416,14 @@ extension View {
   @ViewBuilder
   func taskDraggable(_ task: TaskItem, tasks: TasksData) -> some View {
     if tasks.canSchedule(task) {
-      onDrag { tasks.dragItem(task) }
+      // No drag image: the Tasks panel lifts the row itself and the hours
+      // show where it would land, so one picture follows the pointer.
+      onDrag { tasks.dragItem(task) } preview: {
+        Color.clear.frame(width: 1, height: 1)
+      }
     } else {
       self
     }
   }
 }
+

@@ -67,13 +67,6 @@ struct TasksPanel: View {
     let shown = panelSections(sections, now: now)
     VStack(alignment: .leading, spacing: 10) {
       header(now)
-      QuickAddField(
-        text: $text,
-        tokens: parsed.tokens,
-        busy: adding,
-        focused: $focused,
-        submit: { add(parsed) }
-      )
       if tasks.unavailable {
         note("Tasks aren't available on this server yet.")
       } else if tasks.isLoading {
@@ -103,6 +96,14 @@ struct TasksPanel: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { layout.viewport = $0 }
         .animation(Self.reflow, value: gap)
       }
+      // New tasks are written at the foot of the list, as in Reminders.
+      QuickAddField(
+        text: $text,
+        tokens: parsed.tokens,
+        busy: adding,
+        focused: $focused,
+        submit: { add(parsed) }
+      )
     }
     .foregroundStyle(Palette.foreground)
     .coordinateSpace(.named(Self.space))
@@ -468,37 +469,57 @@ struct TasksPanel: View {
 struct QuickAddField: View {
   @Binding var text: String
   let tokens: [QuickAddResult.Token]
-  var placeholder = "Add a task: “call Sam fri 3pm #work !”"
+  /// An example of what it reads: a date, a time, a list and a priority.
+  var placeholder = "New task, e.g. “call Sam fri 3pm #work !”"
   var busy = false
   var focused: FocusState<Bool>.Binding
   let submit: () -> Void
 
+  @State private var hovering = false
+
+  /// The row being written: a ring like the rows above once there is text,
+  /// else the add button.
+  private var drafting: Bool { !text.isEmpty }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      HStack(spacing: 8) {
-        Group {
+    VStack(alignment: .leading, spacing: 0) {
+      Divider()
+        .padding(.bottom, 6)
+      HStack(spacing: 10) {
+        ZStack {
           if busy {
             ProgressView().controlSize(.mini)
+          } else if drafting {
+            Circle()
+              .strokeBorder(Palette.mutedForeground.opacity(0.6), lineWidth: 1.5)
+              .frame(width: 16, height: 16)
+              .transition(.scale(scale: 0.6).combined(with: .opacity))
           } else {
-            Image(systemName: "plus")
-              .font(.system(size: 13, weight: .semibold))
+            Image(systemName: "plus.circle.fill")
+              .font(.system(size: 17))
+              .symbolRenderingMode(.palette)
+              .foregroundStyle(Palette.primaryForeground, Palette.primary.opacity(hovering || focused.wrappedValue ? 1 : 0.85))
+              .transition(.scale(scale: 0.6).combined(with: .opacity))
           }
         }
-        .frame(width: 16)
-        .foregroundStyle(Palette.mutedForeground)
+        // Lined up with the rows' ticks and titles.
+        .frame(width: 24, height: 24)
+        .contentShape(.rect)
+        .onTapGesture { focused.wrappedValue = true }
+        .accessibilityHidden(true)
         TextField(placeholder, text: $text)
           .textFieldStyle(.plain)
           .font(.sans(TextSize.sm))
           .focused(focused)
           .onSubmit(submit)
+          .help("Type a date, time, #list, @tag or ! for high priority: “call Sam fri 3pm #work !”")
+          .accessibilityLabel("New task")
       }
       .padding(.horizontal, 10)
-      .frame(height: 34)
-      .background(Palette.foreground.opacity(0.06), in: .rect(cornerRadius: 10, style: .continuous))
-      .overlay {
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
-          .strokeBorder(Palette.foreground.opacity(focused.wrappedValue ? 0.14 : 0.06))
-      }
+      .frame(height: TaskRow.height)
+      .contentShape(.rect)
+      .onHover { hovering = $0 }
+      .onTapGesture { focused.wrappedValue = true }
 
       if !tokens.isEmpty {
         ChipFlow(spacing: 5) {
@@ -512,12 +533,16 @@ struct QuickAddField: View {
               .background(Palette.foreground.opacity(0.1), in: .capsule)
           }
         }
-        .padding(.leading, 34)
+        // Under the title, as a row's details would be.
+        .padding(.leading, 44)
+        .padding(.bottom, 4)
         .transition(.opacity.combined(with: .offset(y: -3)))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Reads as " + tokens.map(\.label).joined(separator: ", "))
       }
     }
+    .animation(.snappy(duration: 0.18), value: drafting)
+    .animation(.snappy(duration: 0.18), value: busy)
     .animation(.easeOut(duration: 0.15), value: tokens.isEmpty)
   }
 }

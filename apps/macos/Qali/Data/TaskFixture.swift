@@ -14,7 +14,8 @@
     private var nextId = 100
 
     static func make() -> TaskFixture? {
-      guard UserDefaults.standard.string(forKey: "QaliFixture") == "tasks" else { return nil }
+      let kinds = UserDefaults.standard.string(forKey: "QaliFixture")?.split(separator: ",") ?? []
+      guard kinds.contains("tasks") else { return nil }
       return TaskFixture()
     }
 
@@ -65,9 +66,29 @@
         task("t7", "Write Q1 plan", list: "work", due: day(1), priority: 2, tags: ["deep-work"], key: "a7"),
         task("t8", "Pay the cleaner", list: "flat", due: day(2), key: "a8"),
         task("t9", "Quarterly review prep", list: "work", due: day(4), repeats: "FREQ=MONTHLY", key: "a9"),
+        task("t12", "Submit expenses", list: "work", due: at(0, 17), allDay: false, priority: 2, key: "a12"),
+        task("t13", "Call Mum", list: "personal", due: at(1, 11, 30), allDay: false, key: "a13"),
+        task("t14", "Send deck to Lena", list: "work", due: at(-1, 9), allDay: false, key: "a14"),
+        task("t15", "Pick up dry cleaning", list: "personal", due: at(2, 16), allDay: false, key: "a15"),
+        task("t16", "Book the dentist", list: "home", due: at(2, 16), allDay: false, key: "a16"),
+        task("t17", "Draft the Q1 roadmap", list: "work", priority: 2, key: "a17"),
+        task("t18", "Inbox zero", list: "work", done: true, key: "a18"),
         task("t10", "Groceries", list: "inbox", key: "a10"),
         task("t11", "Call the bank about the card", list: "inbox", key: "a11"),
       ]
+      scheduleSamples(today: today, zone: zone)
+    }
+
+    /// Blocks on the calendar for a couple of the samples.
+    private func scheduleSamples(today: Date, zone: WorkingZone) {
+      func at(_ offset: Int, _ hour: Double) -> Double {
+        zone.addingDays(offset, to: today).ms + hour * 3_600_000
+      }
+      for (id, day, from, to) in [("t17", 0, 15.0, 16.5), ("t18", 0, 8.5, 9.0), ("t7", 1, 10.0, 12.0)] {
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else { continue }
+        tasks[index].scheduledStartMs = at(day, from)
+        tasks[index].scheduledEndMs = at(day, to)
+      }
     }
 
     func create(_ parsed: QuickAddResult, listId: String?, parentId: String?) -> String {
@@ -128,6 +149,10 @@
       }
       if let recurrence = edit.recurrence { task.recurrence = recurrence }
       if let tags = edit.tags { task.tags = tags }
+      if let schedule = edit.schedule {
+        task.scheduledStartMs = schedule?.startMs
+        task.scheduledEndMs = schedule?.endMs
+      }
       tasks[index] = task
     }
 

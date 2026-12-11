@@ -1,8 +1,8 @@
 import QaliDomain
 import SwiftUI
 
-/// The island at rest (the web's `NavRow`): sync, search, create, tasks and
-/// the booking link, then the account.
+/// The island at rest (the web's `NavRow`): sync, tasks, create and the
+/// booking link, then the account. Search has no button here: ⌘K opens it.
 struct IslandNavRow: View {
   let island: Island
   let data: CalendarData
@@ -19,10 +19,6 @@ struct IslandNavRow: View {
       ) {
         Task { await data.syncNow() }
       }
-      IslandNavButton(symbol: "magnifyingglass", label: "Search (⌘K)") {
-        island.open(.search)
-      }
-      IslandNavButton(symbol: "plus", label: "New event (⌘N)", action: create)
       let due = data.tasks.dueCount(zone: zone)
       IslandNavButton(
         symbol: "checklist",
@@ -31,6 +27,7 @@ struct IslandNavRow: View {
       ) {
         island.open(.tasks)
       }
+      IslandNavButton(symbol: "plus", label: "New event (⌘N)", action: create)
       let pending = data.booking.pending.count
       IslandNavButton(
         symbol: "calendar.badge.clock",

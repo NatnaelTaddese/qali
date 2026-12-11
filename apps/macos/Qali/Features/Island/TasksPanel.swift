@@ -130,6 +130,7 @@ struct TasksPanel: View {
         toggle: { tasks.setDone(task, !task.isDone, zone: zone, use24h: navigation.use24h) },
         open: { island.open(.task(task.id)) }
       )
+      .taskDraggable(task, tasks: tasks)
     }
   }
 
@@ -426,6 +427,8 @@ struct TaskTick: View {
   let tint: Color
   var size: CGFloat = 16
   var disabled = false
+  /// Room around the ring that still takes the click.
+  var inset: CGFloat = 4
   let action: () -> Void
 
   @State private var hovering = false
@@ -443,7 +446,7 @@ struct TaskTick: View {
         }
       }
       .frame(width: size, height: size)
-      .padding(4)
+      .padding(inset)
       .contentShape(.circle)
     }
     .buttonStyle(.plain)

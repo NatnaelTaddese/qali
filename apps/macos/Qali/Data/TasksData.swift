@@ -12,8 +12,13 @@ final class TasksData {
   private let listsQuery: LiveQuery<[TaskList]>
   private let planQuery: LiveQuery<[TaskItem]>
   private let inboxQuery: LiveQuery<[TaskItem]>
+  /// The calendar's strip of days, in whole weeks.
+  private let calendarQuery: LiveQuery<[TaskItem]>
   /// Ticks and unticks still on their way to the server.
   private var statusOverrides: [String: Bool] = [:]
+  /// Time blocks set here and still on their way to the backend; nil inside
+  /// takes a block away.
+  private var scheduleOverrides: [String: TaskSchedule?] = [:]
   /// Tasks deleted here, hidden until the server drops them.
   private var trashed: Set<String> = []
   /// Shows a line above the island (CalendarData's notice).
@@ -34,6 +39,27 @@ final class TasksData {
     listsQuery = LiveQuery(client, ConvexAPI.listTaskLists, args: live ? [:] : nil)
     planQuery = LiveQuery(client, ConvexAPI.listTasks, args: nil)
     inboxQuery = LiveQuery(client, ConvexAPI.listTasks, args: live ? ["scope": ["kind": "list", "listId": "inbox"]] : nil)
+    calendarQuery = LiveQuery(client, ConvexAPI.listTasks, args: nil)
+  }
+
+  /// Points the calendar's tasks at the weeks holding `first` through
+  /// `last`, so a swipe re-subscribes only when it crosses into a new week.
+  func setCalendarWindow(first: Date, last: Date, zone: WorkingZone) {
+    #if DEBUG
+      if fixture != nil { return }
+    #endif
+    let from = zone.startOfWeek(first, weekStartsOn: .monday)
+    let to = zone.addingWeeks(1, to: zone.startOfWeek(last, weekStartsOn: .monday))
+    let scope: [String: ConvexEncodable?] = ["kind": "plan", "fromMs": from.ms, "toMs": to.ms]
+    calendarQuery.setArgs(["scope": scope])
+  }
+
+  /// The tasks the calendar draws: its window's, with local changes applied.
+  var calendarRows: [TaskItem] {
+    #if DEBUG
+      if let fixture { return local(fixture.tasks) }
+    #endif
+    return local(calendarQuery.value ?? [])
   }
 
   /// Points the week at the days from `now`'s, in `zone`. Calling it again
@@ -77,20 +103,22 @@ final class TasksData {
   /// Every task the island knows, newest state first: the week and the
   /// Inbox, with ticks still in flight applied and deleted ones gone.
   var rows: [TaskItem] {
-    var source: [TaskItem]
     #if DEBUG
-      if let fixture {
-        source = fixture.tasks
-      } else {
-        source = (planQuery.value ?? []) + (inboxQuery.value ?? [])
-      }
-    #else
-      source = (planQuery.value ?? []) + (inboxQuery.value ?? [])
+      if let fixture { return local(fixture.tasks) }
     #endif
+    return local((planQuery.value ?? []) + (inboxQuery.value ?? []))
+  }
+
+  /// Rows once each, with ticks still in flight applied and deleted ones gone.
+  private func local(_ source: [TaskItem]) -> [TaskItem] {
     var seen = Set<String>()
     return source.compactMap { row in
       guard seen.insert(row.id).inserted, !trashed.contains(row.id) else { return nil }
       var row = row
+      if let schedule = scheduleOverrides[row.id] {
+        row.scheduledStartMs = schedule?.startMs
+        row.scheduledEndMs = schedule?.endMs
+      }
       if let done = statusOverrides[row.id] {
         row.status = done ? "completed" : "open"
         if done, row.completedAt == nil { row.completedAt = Date.now.ms }
@@ -99,7 +127,7 @@ final class TasksData {
     }
   }
 
-  func task(id: String) -> TaskItem? { rows.first { $0.id == id } }
+  func task(id: String) -> TaskItem? { rows.first { $0.id == id } ?? calendarRows.first { $0.id == id } }
 
   // MARK: Sections
 
@@ -258,11 +286,55 @@ final class TasksData {
             args.updateValue(recurrence.map { $0.map { $0 as ConvexEncodable? } }, forKey: "recurrence")
           }
           if let tags = edit.tags { args["tags"] = tags.map { $0 as ConvexEncodable? } }
+          if let schedule = edit.schedule {
+            args.updateValue(
+              schedule.map { ["startMs": $0.startMs, "endMs": $0.endMs] as [String: ConvexEncodable?] },
+              forKey: "schedule"
+            )
+          }
           return args
         }
       } catch {
         announce?(Self.failure("save the task", error))
       }
+    }
+  }
+
+  /// The task being dragged out of a list or off a pill, so the grid can
+  /// show where it would land before the drop says which task it is.
+  @ObservationIgnored var draggingTaskId: String?
+
+  /// Whether a task can be put on the calendar from here.
+  func canSchedule(_ task: TaskItem) -> Bool {
+    !task.isDone && task.occurrenceOf == nil && list(id: task.listId)?.writable == true
+  }
+
+  /// The drag payload for a task, noting it as the one in flight.
+  func dragItem(_ task: TaskItem) -> NSItemProvider {
+    draggingTaskId = task.id
+    return NSItemProvider(object: (Self.dragPrefix + task.id) as NSString)
+  }
+
+  static let dragPrefix = "qali-task:"
+
+  /// Puts a task on the calendar at a time, or (nil) takes it off. Throws,
+  /// so a dragged block can go back where it was when the save fails.
+  func schedule(_ taskId: String, _ schedule: TaskSchedule?) async throws {
+    // Shown at once; the synced row has caught up by the time the
+    // mutation returns, so the override can go either way.
+    scheduleOverrides[taskId] = .some(schedule)
+    defer { scheduleOverrides[taskId] = nil }
+    #if DEBUG
+      if let fixture {
+        fixture.update(taskId, TaskEdit(schedule: .some(schedule)))
+        return
+      }
+    #endif
+    let _: IgnoredResult = try await Self.call(client, ConvexAPI.updateTask) {
+      [
+        "taskId": taskId,
+        "schedule": schedule.map { ["startMs": $0.startMs, "endMs": $0.endMs] as [String: ConvexEncodable?] },
+      ]
     }
   }
 

@@ -98,6 +98,11 @@ nonisolated struct TaskItem: Codable, Hashable, Identifiable, Sendable {
   }
 
   var isDone: Bool { status == "completed" }
+  /// The time block, when the task has one.
+  var schedule: TaskSchedule? {
+    guard let start = scheduledStartMs, let end = scheduledEndMs, end > start else { return nil }
+    return TaskSchedule(startMs: start, endMs: end)
+  }
   var isAllDay: Bool { dueAllDay ?? true }
 }
 
@@ -114,6 +119,12 @@ nonisolated struct TaskDue: Hashable, Sendable {
   var allDay: Bool
 }
 
+/// A task's time block on the calendar.
+nonisolated struct TaskSchedule: Hashable, Sendable {
+  var startMs: Double
+  var endMs: Double
+}
+
 /// The fields an edit changes; a nil field is left alone, and `.some(nil)`
 /// clears it.
 nonisolated struct TaskEdit: Sendable {
@@ -124,4 +135,5 @@ nonisolated struct TaskEdit: Sendable {
   var due: TaskDue??
   var recurrence: [String]??
   var tags: [String]?
+  var schedule: TaskSchedule??
 }

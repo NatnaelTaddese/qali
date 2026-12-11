@@ -91,11 +91,13 @@ export const bindLinkCallbackToSession = createAuthMiddleware(async (ctx) => {
   if (!link) return;
   const session = await getSessionFromCtx(ctx);
   if (session?.user.id === link.userId) return;
-  // Native link replay exists for /callback/:id (Google) only.
-  if (!generic && !ctx.headers?.has("expo-origin")) {
+  // A replay from the app carries `expo-origin`; only the browser's first
+  // arrival is forwarded, so a refused replay can't bounce back to the app.
+  if (!ctx.headers?.has("expo-origin")) {
     const forward = nativeLinkForwardURL({
       callbackURL,
-      providerId: ctx.params?.id,
+      providerId: generic ? ctx.params?.providerId : ctx.params?.id,
+      route: generic ? "oauth2" : "social",
       query: ctx.query,
       nativeOrigins,
     });
@@ -208,13 +210,22 @@ function createAuth(ctx: GenericCtx<DataModel>) {
       }),
       // Task providers linked to an existing user (link only, never sign-up).
       // An unconfigured provider is left out.
-      genericOAuth({
-        config: [
-          todoistOAuthConfig(env.TODOIST_CLIENT_ID, env.TODOIST_CLIENT_SECRET),
-        ].filter((config) => config !== null),
-      }),
+      genericOAuth({ config: taskOAuthConfigs() }),
     ],
   });
+}
+
+/** The genericOAuth providers this deployment has credentials for. */
+function taskOAuthConfigs() {
+  return [
+    todoistOAuthConfig(env.TODOIST_CLIENT_ID, env.TODOIST_CLIENT_SECRET),
+  ].filter((config) => config !== null);
+}
+
+/** Whether a genericOAuth provider can be linked here (its client id and
+ * secret are set on the deployment). */
+export function canLinkOAuthProvider(providerId: string): boolean {
+  return taskOAuthConfigs().some((config) => config.providerId === providerId);
 }
 
 export { createAuth };

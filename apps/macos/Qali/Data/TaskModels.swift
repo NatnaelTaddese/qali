@@ -12,6 +12,57 @@ extension ConvexAPI {
   static let setTaskStatus = "domains/tasks/mutations:setTaskStatus"
   static let trashTask = "domains/tasks/mutations:trashTask"
   static let restoreTask = "domains/tasks/mutations:restoreTask"
+  static let listTaskConnections = "domains/tasks/connections:listConnections"
+  static let listTaskProviders = "domains/tasks/connections:listProviders"
+  static let connectTaskAccounts = "domains/tasks/connections:connectTaskAccounts"
+  static let syncTaskConnection = "domains/tasks/connections:syncConnection"
+  static let disconnectTaskConnection = "domains/tasks/connections:disconnectConnection"
+}
+
+/// A to-do app that can be connected (`listProviders`).
+nonisolated struct TaskProvider: Decodable, Hashable, Identifiable, Sendable {
+  /// "todoist".
+  var id: String
+  var name: String
+  /// False where the deployment has no OAuth credentials for it. A backend
+  /// from before the flag existed leaves it out; it then counts as true.
+  var connectable: Bool
+
+  init(id: String, name: String, connectable: Bool) {
+    self.id = id
+    self.name = name
+    self.connectable = connectable
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decode(String.self, forKey: .id)
+    name = try container.decode(String.self, forKey: .name)
+    connectable = try container.decodeIfPresent(Bool.self, forKey: .connectable) ?? true
+  }
+
+  private enum CodingKeys: String, CodingKey { case id, name, connectable }
+}
+
+/// A connected to-do app account (`listConnections`).
+nonisolated struct TaskConnection: Decodable, Hashable, Identifiable, Sendable {
+  var id: String
+  var provider: String
+  var providerName: String
+  var displayName: String?
+  /// "active" | "paused" | "error".
+  var status: String
+  var lastError: String?
+  var lastSyncAt: Double?
+
+  enum CodingKeys: String, CodingKey {
+    case id = "_id"
+    case provider, providerName, displayName, status, lastError, lastSyncAt
+  }
+}
+
+nonisolated struct ConnectTaskAccountsResult: Decodable, Sendable {
+  var created: Double
 }
 
 /// What a list's fields can hold (`TaskCapabilities`): a synced list holds

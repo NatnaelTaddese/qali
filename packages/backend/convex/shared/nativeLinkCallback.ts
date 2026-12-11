@@ -11,7 +11,9 @@
  * the right session, the callback's parameters are forwarded to the app over
  * its deep link (`qali:///link-callback/google?code=…&state=…`), and the app
  * replays them against `/callback/google` with its own session. Nothing in
- * the browser is linked or signed in.
+ * the browser is linked or signed in. A genericOAuth provider (Todoist) calls
+ * back on `/oauth2/callback/:providerId` instead; its deep link is
+ * `qali:///link-callback/oauth2/todoist?…`, replayed there.
  *
  * This can't be used to attach someone else's Google account. The forward
  * only goes to the native scheme, which opens the app on the device of
@@ -21,7 +23,8 @@
  * there.
  */
 
-/** The callback parameters Better Auth's `/callback/:id` reads. */
+/** The callback parameters Better Auth's `/callback/:id` and
+ * `/oauth2/callback/:providerId` read. */
 const FORWARDED_PARAMS = [
   "code",
   "state",
@@ -42,12 +45,15 @@ export const NATIVE_LINK_CALLBACK_PATH = "/link-callback/";
 export function nativeLinkForwardURL(args: {
   /** The `callbackURL` saved in the OAuth state at `/link-social`. */
   callbackURL: string | undefined;
-  /** The `:id` of `/callback/:id`, e.g. "google". */
+  /** The `:id` of `/callback/:id` ("google"), or the `:providerId` of
+   * `/oauth2/callback/:providerId` ("todoist"). */
   providerId: string | undefined;
+  /** Which callback route the request came in on. */
+  route?: "social" | "oauth2";
   query: Record<string, unknown> | undefined;
   nativeOrigins: readonly string[];
 }): string | undefined {
-  const { callbackURL, providerId, query, nativeOrigins } = args;
+  const { callbackURL, providerId, query, nativeOrigins, route = "social" } = args;
   if (!callbackURL) return undefined;
   const origin = nativeOrigins.find((o) => callbackURL.startsWith(o));
   if (!origin) return undefined;
@@ -60,5 +66,6 @@ export function nativeLinkForwardURL(args: {
   if (!params.get("state")) return undefined;
   // "qali://" + "/link-callback/google" → "qali:///link-callback/google",
   // the same triple-slash form as the sign-in callback.
-  return `${origin}${NATIVE_LINK_CALLBACK_PATH}${providerId}?${params.toString()}`;
+  const path = route === "oauth2" ? `oauth2/${providerId}` : providerId;
+  return `${origin}${NATIVE_LINK_CALLBACK_PATH}${path}?${params.toString()}`;
 }

@@ -1,5 +1,6 @@
 // @ts-expect-error Bun supplies its test module at runtime.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { expo } from "@better-auth/expo";
 import { crossDomain } from "@convex-dev/better-auth/plugins";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
@@ -26,12 +27,14 @@ async function makeAuth() {
   return betterAuth({
     baseURL: BASE,
     secret: "test-secret-test-secret-test-secret",
-    trustedOrigins: [SITE],
+    trustedOrigins: [SITE, "qali://"],
     database: memoryAdapter(db),
     emailAndPassword: { enabled: true },
     hooks: { before: bindLinkCallbackToSession },
     account: { accountLinking: { enabled: true, allowDifferentEmails: true } },
+    // In production's order (see auth.ts).
     plugins: [
+      expo(),
       crossDomain({ siteUrl: SITE }),
       genericOAuth({ config: [todoistOAuthConfig("id", "secret", todoist.fetch)!] }),
     ],
@@ -66,11 +69,17 @@ async function authorizeUrl(path: string, session: string | null, body: object):
   return new URL(((await response.json()) as { url: string }).url);
 }
 
-async function callback(state: string, session?: string): Promise<URL> {
+async function callback(
+  state: string,
+  session?: string,
+  headers: Record<string, string> = {},
+): Promise<URL> {
+  return await callbackQuery(`code=abc&state=${state}`, { ...headers, ...(session ? { cookie: session } : {}) });
+}
+
+async function callbackQuery(query: string, headers: Record<string, string> = {}): Promise<URL> {
   const response = await auth.handler(
-    new Request(`${BASE}/api/auth/oauth2/callback/todoist?code=abc&state=${state}`, {
-      headers: session ? { cookie: session } : {},
-    }),
+    new Request(`${BASE}/api/auth/oauth2/callback/todoist?${query}`, { headers }),
   );
   expect(response.status).toBe(302);
   return new URL(response.headers.get("location")!);
@@ -132,6 +141,59 @@ describe("todoist account linking", () => {
       (u) => u.email === "attacker@example.com",
     )!.id;
     expect(db.account).not.toContainEqual(expect.objectContaining({ providerId: "todoist", userId: attackerId }));
+  });
+
+  test("a link from the Mac app is forwarded to it and replayed with its session", async () => {
+    const session = await signUp("native@example.com");
+    const response = await auth.handler(
+      new Request(`${BASE}/api/auth/oauth2/link`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "expo-origin": "qali://", cookie: session },
+        body: JSON.stringify({
+          providerId: "todoist",
+          callbackURL: "qali:///?linked=todoist",
+          errorCallbackURL: "qali:///?linkError=todoist",
+        }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    const state = new URL(((await response.json()) as { url: string }).url).searchParams.get("state")!;
+
+    // Todoist's redirect lands in a browser that has no Qali session.
+    const forward = await callback(state);
+    expect(forward.protocol).toBe("qali:");
+    expect(forward.pathname).toBe("/link-callback/oauth2/todoist");
+    expect(forward.searchParams.get("state")).toBe(state);
+
+    todoist.userId = "u3";
+    todoist.email = "native-todoist@example.com";
+    const done = await callbackQuery(forward.search.slice(1), { "expo-origin": "qali://", cookie: session });
+    expect(`${done.protocol}//${done.pathname}`).toBe("qali:///");
+    expect(done.searchParams.get("linked")).toBe("todoist");
+    const owner = (db.user as { id: string; email: string }[]).find((u) => u.email === "native@example.com")!;
+    expect(db.account).toContainEqual(
+      expect.objectContaining({ providerId: "todoist", accountId: "u3", userId: owner.id }),
+    );
+  });
+
+  test("a forwarded link replayed from someone else's app is refused", async () => {
+    const owner = await signUp("native-owner@example.com");
+    const other = await signUp("native-other@example.com");
+    const response = await auth.handler(
+      new Request(`${BASE}/api/auth/oauth2/link`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "expo-origin": "qali://", cookie: owner },
+        body: JSON.stringify({
+          providerId: "todoist",
+          callbackURL: "qali:///?linked=todoist",
+          errorCallbackURL: "qali:///?linkError=todoist",
+        }),
+      }),
+    );
+    const state = new URL(((await response.json()) as { url: string }).url).searchParams.get("state")!;
+    const forward = await callback(state);
+    const refused = await callbackQuery(forward.search.slice(1), { "expo-origin": "qali://", cookie: other });
+    expect(refused.searchParams.get("error")).toBe("link_session_mismatch");
   });
 
   test("Todoist can't create a Qali account", async () => {

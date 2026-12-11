@@ -19,7 +19,7 @@ import {
   query,
   type MutationCtx,
 } from "../../_generated/server";
-import { authComponent, createAuth } from "../../auth";
+import { authComponent, canLinkOAuthProvider, createAuth } from "../../auth";
 import { listTaskProviders } from "../../integrations/tasks/registry";
 import { fail } from "./model";
 import { destroyTask } from "./operations";
@@ -178,11 +178,18 @@ export const listConnections = query({
   },
 });
 
-/** The plugins that can be connected, for the "connect an app" menu. */
+/** The plugins that can be connected, for the "connect an app" menu.
+ * `connectable` is false where the deployment lacks the plugin's OAuth
+ * credentials, so the app can say so rather than open a link that fails. */
 export const listProviders = query({
   args: {},
-  returns: v.array(v.object({ id: v.string(), name: v.string() })),
-  handler: async () => listTaskProviders().map((p) => ({ id: p.id, name: p.name })),
+  returns: v.array(v.object({ id: v.string(), name: v.string(), connectable: v.boolean() })),
+  handler: async () =>
+    listTaskProviders().map((p) => ({
+      id: p.id,
+      name: p.name,
+      connectable: p.auth.kind !== "betterAuth" || canLinkOAuthProvider(p.auth.providerId),
+    })),
 });
 
 /** Pull now (the "sync" button, or the app regaining focus). */

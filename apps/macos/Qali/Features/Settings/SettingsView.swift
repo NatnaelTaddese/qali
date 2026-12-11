@@ -6,7 +6,7 @@ import SwiftUI
 /// Date & Time and Events, and General holds the account and appearance that
 /// the web keeps in the dock's account panel.
 enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
-  case general, accounts, calendars, dateTime, events, booking, menuBar
+  case general, accounts, calendars, tasks, dateTime, events, booking, menuBar
 
   var id: Self { self }
 
@@ -15,6 +15,7 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
     case .general: "General"
     case .accounts: "Accounts"
     case .calendars: "Calendars"
+    case .tasks: "Tasks"
     case .dateTime: "Date & Time"
     case .events: "Events"
     case .booking: "Booking Link"
@@ -28,6 +29,7 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
     case .general: "gearshape.fill"
     case .accounts: "person.fill"
     case .calendars: "calendar"
+    case .tasks: "checklist"
     case .dateTime: "clock.fill"
     case .events: "bell.fill"
     case .booking: "link"
@@ -42,6 +44,7 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
     case .general: .gray
     case .accounts: .blue
     case .calendars: .red
+    case .tasks: .teal
     case .dateTime: .indigo
     case .events: .orange
     case .booking: .green
@@ -60,6 +63,7 @@ extension SettingsPane {
        "Download and install updates automatically", "Version"]
     case .accounts: ["Google account", "Another account", "Calendar access", "Contacts access", "Sync", "Disconnect", "Delete account"]
     case .calendars: ["Show or hide calendars", "Rename calendars"]
+    case .tasks: ["Todoist", "Sync", "Disconnect"]
     case .dateTime:
       ["Time zone", "Offer to switch when you travel", "Week starts on", "Time format", "Other time zones",
        "Show times under the pointer"]
@@ -92,6 +96,9 @@ extension SettingsPane {
        "privacy": "Delete account"]
     case .calendars:
       ["colour": nil, "color": nil, "visible": "Show or hide calendars", "name": "Rename calendars"]
+    case .tasks:
+      ["to-do": nil, "todo": nil, "reminders": nil, "connect": "Todoist", "import": "Todoist",
+       "projects": "Todoist", "unlink": "Disconnect", "remove": "Disconnect"]
     case .dateTime:
       ["timezone": "Time zone", "clock": "Time format", "24-hour": "Time format", "12-hour": "Time format",
        "am": "Time format", "pm": "Time format", "monday": "Week starts on", "sunday": "Week starts on",
@@ -271,6 +278,7 @@ struct SettingsView: View {
         switch navigation.pane {
         case .accounts: AccountsPane(data: data)
         case .calendars: CalendarsPane(data: data)
+        case .tasks: TasksPane(tasks: data.tasks)
         case .dateTime: DateTimePane(data: data)
         case .events: EventsPane(data: data)
         case .booking: BookingPane(data: data)

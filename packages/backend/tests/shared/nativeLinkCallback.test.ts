@@ -20,6 +20,18 @@ describe("nativeLinkForwardURL", () => {
     expect(parsed.searchParams.get("code")).toBe("4/0Ab+c d");
   });
 
+  test("forwards a genericOAuth link under oauth2/, for the app to replay there", () => {
+    expect(
+      nativeLinkForwardURL({
+        callbackURL: "qali:///?linked=todoist",
+        providerId: "todoist",
+        route: "oauth2",
+        query: { code: "c", state: "st8" },
+        nativeOrigins,
+      }),
+    ).toBe("qali:///link-callback/oauth2/todoist?code=c&state=st8");
+  });
+
   test("forwards a provider error so the app can report it", () => {
     expect(
       nativeLinkForwardURL({

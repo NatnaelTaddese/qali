@@ -14,6 +14,9 @@ final class TasksData {
   private let inboxQuery: LiveQuery<[TaskItem]>
   /// The calendar's strip of days, in whole weeks.
   private let calendarQuery: LiveQuery<[TaskItem]>
+  /// Connected to-do apps and the ones that could be, for Settings.
+  private let connectionsQuery: LiveQuery<[TaskConnection]>
+  private let providersQuery: LiveQuery<[TaskProvider]>
   /// Ticks and unticks still on their way to the server.
   private var statusOverrides: [String: Bool] = [:]
   /// Time blocks set here and still on their way to the backend; nil inside
@@ -48,6 +51,46 @@ final class TasksData {
     planQuery = LiveQuery(client, ConvexAPI.listTasks, args: nil)
     inboxQuery = LiveQuery(client, ConvexAPI.listTasks, args: live ? ["scope": ["kind": "list", "listId": "inbox"]] : nil)
     calendarQuery = LiveQuery(client, ConvexAPI.listTasks, args: nil)
+    connectionsQuery = LiveQuery(client, ConvexAPI.listTaskConnections, args: live ? [:] : nil)
+    providersQuery = LiveQuery(client, ConvexAPI.listTaskProviders, args: live ? [:] : nil)
+  }
+
+  // MARK: - Connected apps
+
+  /// The user's connected to-do apps; nil until the first result.
+  var connections: [TaskConnection]? {
+    #if DEBUG
+      if let fixture { return fixture.connections }
+    #endif
+    return connectionsQuery.value
+  }
+
+  /// The to-do apps qali can sync with; nil until the first result.
+  var providers: [TaskProvider]? {
+    #if DEBUG
+      if fixture != nil { return [TaskProvider(id: "todoist", name: "Todoist", connectable: true)] }
+    #endif
+    return providersQuery.value
+  }
+
+  /// Turns any newly linked to-do app account into a connection and starts
+  /// its first pull (call after the link's browser leg). Returns how many
+  /// were added.
+  func connectLinkedApps() async throws -> Int {
+    let result: ConnectTaskAccountsResult = try await Self.run(client, ConvexAPI.connectTaskAccounts) { [:] }
+    return Int(result.created)
+  }
+
+  /// Pulls from the app now.
+  func sync(_ connection: TaskConnection) async throws {
+    let id = connection.id
+    let _: IgnoredResult = try await Self.call(client, ConvexAPI.syncTaskConnection) { ["connectionId": id] }
+  }
+
+  /// Stops syncing and removes what the app brought in (the app keeps it).
+  func disconnect(_ connection: TaskConnection) async throws {
+    let id = connection.id
+    let _: IgnoredResult = try await Self.run(client, ConvexAPI.disconnectTaskConnection) { ["connectionId": id] }
   }
 
   /// Points the calendar's tasks at the weeks holding `first` through
@@ -432,5 +475,12 @@ final class TasksData {
     _ client: ConvexClient, _ name: String, _ args: @Sendable () -> [String: ConvexEncodable?]
   ) async throws -> T {
     try await client.mutation(name, with: args())
+  }
+
+  /// `call` for an action.
+  private nonisolated static func run<T: Decodable & Sendable>(
+    _ client: ConvexClient, _ name: String, _ args: @Sendable () -> [String: ConvexEncodable?]
+  ) async throws -> T {
+    try await client.action(name, with: args())
   }
 }

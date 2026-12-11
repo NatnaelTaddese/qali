@@ -35,6 +35,13 @@ const USER_KEYED = [
   "pushSubscriptions",
   "recurringSeries",
   "reminderDeliveries",
+  "taskConnectionSync",
+  "taskConnections",
+  "taskLists",
+  "taskOutbox",
+  "taskTagEntries",
+  "taskTagStats",
+  "tasks",
   "userPreferences",
   "userSyncState",
 ] as const satisfies readonly TableNames[];
@@ -231,6 +238,60 @@ async function seedUserRows(
     userId,
     windowStartMs: 1,
     requestCount: 1,
+  });
+  // Tasks: a connected to-do app with one synced list, a task with a tag,
+  // and a queued push.
+  const taskConnectionId = await ctx.db.insert("taskConnections", {
+    userId,
+    provider: "todoist",
+    status: "active",
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  await ctx.db.insert("taskConnectionSync", {
+    connectionId: taskConnectionId,
+    userId,
+    generation: 0,
+    nextSyncDueAt: 1,
+  });
+  const taskListId = await ctx.db.insert("taskLists", {
+    userId,
+    connectionId: taskConnectionId,
+    remoteId: "p1",
+    name: "Work",
+    color: "neutral",
+    sortKey: "a0",
+    isInbox: false,
+    writable: true,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  const taskId = await ctx.db.insert("tasks", {
+    userId,
+    listId: taskListId,
+    title: "Ship it",
+    status: "open",
+    priority: 0,
+    tags: ["work"],
+    sortKey: "a0",
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  await ctx.db.insert("taskTagEntries", { userId, tag: "work", taskId, open: true });
+  await ctx.db.insert("taskTagStats", { userId, tag: "work", openCount: 1 });
+  await ctx.db.insert("taskOutbox", {
+    userId,
+    connectionId: taskConnectionId,
+    kind: "task",
+    taskId,
+    op: "upsert",
+    dirty: ["title"],
+    generation: 0,
+    status: "pending",
+    attempts: 0,
+    nextAttemptAt: 1,
+    createdAt: 1,
+    updatedAt: 1,
   });
   await ctx.db.insert("waitlist", { email, createdAt: 1 });
   await ctx.db.insert("signupInvites", {

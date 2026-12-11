@@ -9,7 +9,8 @@
     "./permissions": "./src/permissions.ts",
     "./reminders": "./src/reminders.ts",
     "./search": "./src/search.ts",
-    "./slug": "./src/slug.ts"
+    "./slug": "./src/slug.ts",
+    "./tasks": "./src/tasks/index.ts"
   },
   "scripts": {
     "test": "bun test src",

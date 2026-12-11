@@ -313,6 +313,56 @@ export const purgeUserData = internalMutation({
     await drain(await byUser("people"));
     await drain(await byUser("assistantUserState"));
     await drain(await byUser("assistantMessages"));
+    // Tasks: queued pushes and derived index rows first, then the rows, then
+    // the lists and connections they hang off.
+    await drain(
+      await ctx.db
+        .query("taskOutbox")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .take(PURGE_BATCH),
+    );
+    await drain(
+      await ctx.db
+        .query("taskTagEntries")
+        .withIndex("by_userId_and_tag_and_open", (q) => q.eq("userId", userId))
+        .take(PURGE_BATCH),
+    );
+    await drain(
+      await ctx.db
+        .query("taskTagStats")
+        .withIndex("by_userId_and_tag", (q) => q.eq("userId", userId))
+        .take(PURGE_BATCH),
+    );
+    await drain(
+      await ctx.db
+        .query("tasks")
+        .withIndex("by_userId_and_deletedAt_and_status_and_dueMs", (q) =>
+          q.eq("userId", userId),
+        )
+        .take(PURGE_BATCH),
+    );
+    await drain(
+      await ctx.db
+        .query("taskConnectionSync")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .take(PURGE_BATCH),
+    );
+    if (!more) {
+      await drain(
+        await ctx.db
+          .query("taskLists")
+          .withIndex("by_userId_and_sortKey", (q) => q.eq("userId", userId))
+          .take(PURGE_BATCH),
+      );
+    }
+    if (!more) {
+      await drain(
+        await ctx.db
+          .query("taskConnections")
+          .withIndex("by_userId", (q) => q.eq("userId", userId))
+          .take(PURGE_BATCH),
+      );
+    }
     // Parent connections are removed only after every child table has drained;
     // retries therefore never strand connection-owned claims or sync state.
     if (!more) await drain(await byUser("calendarConnections"));

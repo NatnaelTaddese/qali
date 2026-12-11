@@ -94,6 +94,16 @@ export const pauseConnectionsForDeletion = internalMutation({
         await ctx.db.patch(connection._id, { status: "paused", updatedAt: now });
       }
     }
+    // Connected to-do apps leave the pull and push fan-out too.
+    const taskConnections = await ctx.db
+      .query("taskConnections")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .take(100);
+    for (const connection of taskConnections) {
+      if (connection.status !== "paused") {
+        await ctx.db.patch(connection._id, { status: "paused", updatedAt: now });
+      }
+    }
     return null;
   },
 });

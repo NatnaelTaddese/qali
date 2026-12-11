@@ -30,6 +30,10 @@ export const env = createEnv({
     // Resend, for transactional email (sign-up invites). Optional: without it
     // invites are still recorded, just not emailed.
     RESEND_API_KEY: z.string().min(1).optional(),
+    // Todoist sign-in for task sync. Optional: without the pair the Todoist
+    // provider simply can't be connected.
+    TODOIST_CLIENT_ID: z.string().min(1).optional(),
+    TODOIST_CLIENT_SECRET: z.string().min(1).optional(),
     VAPID_SUBJECT: z
       .string()
       .regex(/^(mailto:|https:)/, "VAPID_SUBJECT must be a mailto: or https: URL")

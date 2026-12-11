@@ -15,6 +15,7 @@ import { preferencesTables } from "./domains/preferences/tables";
 import { pushTables } from "./domains/push/tables";
 import { reminderTables } from "./domains/reminders/tables";
 import { connectionSyncTables } from "./domains/sync/tables";
+import { taskTables } from "./domains/tasks/tables";
 import { infrastructureTables } from "./infrastructure/tables";
 
 export default defineSchema({
@@ -32,4 +33,5 @@ export default defineSchema({
   ...pushTables,
   ...reminderTables,
   ...accessTables,
+  ...taskTables,
 });

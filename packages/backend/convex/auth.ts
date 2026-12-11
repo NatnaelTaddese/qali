@@ -8,6 +8,7 @@ import {
   getSessionFromCtx,
 } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
+import { genericOAuth } from "better-auth/plugins";
 
 import { env } from "@qali/env/server";
 
@@ -15,6 +16,7 @@ import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
 import authConfig from "./auth.config";
 import { INVITE_REQUIRED, signupsOpen } from "./domains/access/model";
+import { todoistOAuthConfig } from "./integrations/todoist/oauth";
 import { nativeLinkForwardURL } from "./shared/nativeLinkCallback";
 
 const siteUrl = env.SITE_URL;
@@ -60,7 +62,10 @@ function withErrorCode(url: string, code: string): string {
  * forwarded again.
  */
 export const bindLinkCallbackToSession = createAuthMiddleware(async (ctx) => {
-  if (ctx.path !== "/callback/:id") return;
+  // Social providers (Google) call back on /callback/:id; genericOAuth ones
+  // (Todoist) on /oauth2/callback/:providerId. Both carry a link state.
+  const generic = ctx.path === "/oauth2/callback/:providerId";
+  if (ctx.path !== "/callback/:id" && !generic) return;
   const state = ctx.query?.state;
   if (typeof state !== "string" || !state) return;
   const row = await ctx.context.internalAdapter.findVerificationValue(state);
@@ -86,7 +91,8 @@ export const bindLinkCallbackToSession = createAuthMiddleware(async (ctx) => {
   if (!link) return;
   const session = await getSessionFromCtx(ctx);
   if (session?.user.id === link.userId) return;
-  if (!ctx.headers?.has("expo-origin")) {
+  // Native link replay exists for /callback/:id (Google) only.
+  if (!generic && !ctx.headers?.has("expo-origin")) {
     const forward = nativeLinkForwardURL({
       callbackURL,
       providerId: ctx.params?.id,
@@ -199,6 +205,13 @@ function createAuth(ctx: GenericCtx<DataModel>) {
       convex({
         authConfig,
         jwksRotateOnTokenGenerationError: true,
+      }),
+      // Task providers linked to an existing user (link only, never sign-up).
+      // An unconfigured provider is left out.
+      genericOAuth({
+        config: [
+          todoistOAuthConfig(env.TODOIST_CLIENT_ID, env.TODOIST_CLIENT_SECRET),
+        ].filter((config) => config !== null),
       }),
     ],
   });

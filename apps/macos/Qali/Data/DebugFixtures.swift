@@ -8,7 +8,8 @@
   /// fills today and tomorrow instead, more than the menu bar panel holds.
   enum DebugFixtures {
     static let events: [CalendarEvent]? = {
-      let kind = UserDefaults.standard.string(forKey: "QaliFixture")
+      // `events,tasks` combines this with the tasks fixture.
+      let kind = UserDefaults.standard.string(forKey: "QaliFixture")?.split(separator: ",").map(String.init).first { $0 != "tasks" }
       if kind == "agenda" { return agenda }
       guard kind == "events" else { return nil }
       var local = Calendar(identifier: .gregorian)

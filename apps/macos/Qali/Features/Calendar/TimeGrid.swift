@@ -1,5 +1,6 @@
 import QaliDomain
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The day and week views: a date row and an all-day band over a scrolling
 /// 24-hour grid, with each day's timed events laid out by QaliDomain (the
@@ -26,6 +27,8 @@ struct TimeGrid: View {
   @State private var drawing = GridDrawing()
   /// A card being moved or resized, and saved times waiting for the sync.
   @State private var drag = EventDrag()
+  /// A task being dragged over the hours from the island or a pill.
+  @State private var taskDrop = TaskDropPreview()
   /// Where the hours are scrolled, kept out of observation so scrolling does
   /// not re-render the grid.
   @State private var hoursScroll = HoursScroll()
@@ -48,8 +51,15 @@ struct TimeGrid: View {
     let side = Self.side(columns: columns)
     let strip = stripDays(anchor: days[0], columns: columns, side: side, zone: zone)
     let visible = side..<(side + columns)
-    let buckets = bucketDayEvents(days: strip, events: drag.apply(to: data.events))
-    let allDay = layoutAllDayEvents(days: strip, events: buckets.allDayEvents, zone: zone)
+    let taskRows = data.tasks.calendarRows
+    // Task blocks ride along with the events, so they share lanes and drags.
+    let laidOut = data.events + TaskCalendarBuckets.blockEvents(taskRows)
+    let stripBounds = StripBounds(first: strip.first ?? .now, last: strip.last ?? .now)
+    let buckets = bucketDayEvents(days: strip, events: drag.apply(to: laidOut))
+    let taskBuckets = TaskCalendarBuckets.make(days: strip, tasks: taskRows, zone: zone)
+    let allDayEvents = layoutAllDayEvents(days: strip, events: buckets.allDayEvents, zone: zone)
+    // A day's all-day tasks share the band, in the lanes its events leave.
+    let allDay = allDayEvents + TaskCalendarBuckets.bandLayouts(taskBuckets.allDay, events: allDayEvents)
     let metrics = visibleAllDayMetrics(allDay, visibleStartIdx: side, visibleEndIdx: side + columns - 1)
     let ghost = allDayGhost(strip: strip, layouts: allDay, laneCount: metrics.laneCount)
     // A ghost on the page may need a row of its own, open or closed.
@@ -95,6 +105,7 @@ struct TimeGrid: View {
               hiddenCount: metrics.hiddenEventCount,
               expanded: expanded,
               data: data,
+              navigation: navigation,
               scroller: scroller,
               track: track,
               peek: railPeek
@@ -174,6 +185,13 @@ struct TimeGrid: View {
                     BookingBlocks(days: strip, column: column, dayHeight: hour * 24, navigation: navigation, data: data)
                       .opacity(painting ? 0.45 : 1)
                       .allowsHitTesting(!painting)
+                    // Tasks due at a time, over the cards at the right edge.
+                    TaskMarkers(
+                      timed: taskBuckets.timed, column: column, dayHeight: hour * 24, days: strip,
+                      navigation: navigation, tasks: data.tasks
+                    )
+                    .opacity(painting ? 0.45 : 1)
+                    .allowsHitTesting(!painting)
                     if painting {
                       AvailabilityLayer(days: strip, column: column, dayHeight: hour * 24, navigation: navigation, booking: data.booking)
                     }
@@ -186,8 +204,35 @@ struct TimeGrid: View {
                       painting: painting,
                       reveal: reveal
                     )
+                    TaskDropGhost(preview: taskDrop, days: strip, column: column, dayHeight: hour * 24, navigation: navigation)
                     NowLine(days: strip, column: column, navigation: navigation, hour: hour)
                   }
+                  #if DEBUG
+                    // `-QaliTaskDrop "Groceries|2|14.5"` holds that task over
+                    // the page's third day at 2:30 PM for four seconds, three
+                    // seconds after launch, then drops it there.
+                    .task {
+                      let parts = (UserDefaults.standard.string(forKey: "QaliTaskDrop") ?? "").split(separator: "|")
+                      guard parts.count == 3, let offset = Int(parts[1]), let at = Double(parts[2]) else { return }
+                      try? await Task.sleep(for: .seconds(3))
+                      guard let task = data.tasks.calendarRows.first(where: { $0.title == String(parts[0]) }) else { return }
+                      let start = strip[visible.lowerBound + offset].ms + at * 3_600_000
+                      let length = task.schedule.map { $0.endMs - $0.startMs } ?? TaskDropDelegate.defaultLength
+                      taskDrop.title = task.title
+                      taskDrop.range = TaskSchedule(startMs: start, endMs: start + length)
+                      try? await Task.sleep(for: .seconds(4))
+                      taskDrop.range = nil
+                      try? await data.tasks.schedule(task.id, TaskSchedule(startMs: start, endMs: start + length))
+                    }
+                  #endif
+                  // A task let go over the hours gets a time block there.
+                  .onDrop(
+                    of: [.plainText],
+                    delegate: TaskDropDelegate(
+                      preview: taskDrop, tasks: data.tasks, days: strip, visible: visible, column: column,
+                      dayHeight: hour * 24, announce: { [data] in data.announce($0) }
+                    )
+                  )
                   // What the card gestures report in: it moves with the strip
                   // and the hours, so a point maps straight to a day and time.
                   .coordinateSpace(.named(EventDrag.space))
@@ -334,7 +379,9 @@ struct TimeGrid: View {
       )
     }
     .onDisappear { navigation.strip = nil }
-    .onChange(of: data.events) { _, events in drag.reconcile(events) }
+    // The tasks follow the strip, a week at a time.
+    .onChange(of: stripBounds, initial: true) { _, bounds in followTasks(bounds) }
+    .onChange(of: laidOut) { _, events in drag.reconcile(events) }
     .environment(\.reveal, navigation.reveal)
     #if DEBUG
       // `-QaliFling 2400` lets the strip go at that many points per second
@@ -438,7 +485,18 @@ private struct AllDayGhost: Equatable {
   var label: String
 }
 
+/// The strip's first and last days.
+private struct StripBounds: Equatable {
+  var first: Date
+  var last: Date
+}
+
 extension TimeGrid {
+  /// Points the tasks at the strip's weeks.
+  fileprivate func followTasks(_ bounds: StripBounds) {
+    data.tasks.setCalendarWindow(first: bounds.first, last: bounds.last, zone: navigation.zone)
+  }
+
   /// Days drawn off the page on each side, for the strip to scroll into
   /// before it hands them over: a page in week view, a few days in day view.
   static func side(columns: Int) -> Int { max(columns, 3) }
@@ -606,6 +664,7 @@ private struct AllDayBand: View {
   let hiddenCount: Int
   let expanded: Bool
   let data: CalendarData
+  let navigation: CalendarNavigation
   let scroller: StripScroller
   let track: StripGeometry
   /// For the rail's collapse handle, level with the expand toggle.
@@ -647,8 +706,23 @@ private struct AllDayBand: View {
 
       StripTrack(scroller: scroller, geometry: track) {
         ZStack(alignment: .topLeading) {
+          let bandTasks = Dictionary(
+            data.tasks.calendarRows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
+          )
           ForEach(layouts, id: \.event.id) { layout in
-            if expanded || layout.lane < allDayCollapsedLanes {
+            if expanded || layout.lane < allDayCollapsedLanes,
+              let taskId = layout.event.taskId, let task = bandTasks[taskId]
+            {
+              TaskPill(
+                task: task, list: data.tasks.list(id: task.listId), trailing: nil, overdue: false,
+                tasks: data.tasks, navigation: navigation, fill: true
+              )
+              .frame(width: max(column - 8, 0))
+              .offset(
+                x: column * CGFloat(layout.startIdx) + 4,
+                y: allDayBandPadding + Double(layout.lane) * (allDayEventHeight + allDayEventGap)
+              )
+            } else if expanded || layout.lane < allDayCollapsedLanes, layout.event.taskId == nil {
               let width = max(column * CGFloat(layout.endIdx - layout.startIdx + 1) - 8, 0)
               AllDayCard(
                 event: layout.event,
@@ -1022,6 +1096,8 @@ private struct TimedEvents: View {
       zone: navigation.zone
     )
     let photos = data.contactPhotos
+    // The tasks behind task blocks, looked up once per render.
+    let blockTasks = Dictionary(data.tasks.calendarRows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     // One flat list keyed by event, not a list per day: a card dragged to
     // another day keeps its identity, and so its gesture.
     ZStack(alignment: .topLeading) {
@@ -1029,16 +1105,31 @@ private struct TimedEvents: View {
         let item = piece.item
         let box = Self.box(for: item, column: column, dayHeight: dayHeight, laneLayout: laneLayout)
         let dragging = drag.draggingId == item.event.id
-        let editable = data.canReschedule(item.event)
-        EventCard(
-          event: item.event,
-          hue: Palette.event(data.colorKey(for: item.event)),
-          time: timeText(item.event),
-          size: box.size,
-          guests: data.capabilities(for: item.event).canSeeGuests ? Array((item.event.attendees ?? []).prefix(3)) : [],
-          photos: photos,
-          lifted: dragging
-        )
+        let block = item.event.taskId.flatMap { blockTasks[$0] }
+        let editable = block.map { data.tasks.list(id: $0.listId)?.writable ?? false } ?? data.canReschedule(item.event)
+        Group {
+          if let block {
+            TaskBlockCard(
+              task: block,
+              list: data.tasks.list(id: block.listId),
+              time: timeText(item.event),
+              size: box.size,
+              lifted: dragging
+            ) {
+              data.tasks.setDone(block, !block.isDone, zone: navigation.zone, use24h: navigation.use24h)
+            }
+          } else {
+            EventCard(
+              event: item.event,
+              hue: Palette.event(data.colorKey(for: item.event)),
+              time: timeText(item.event),
+              size: box.size,
+              guests: data.capabilities(for: item.event).canSeeGuests ? Array((item.event.attendees ?? []).prefix(3)) : [],
+              photos: photos,
+              lifted: dragging
+            )
+          }
+        }
         .frame(width: box.width, height: box.height)
         .overlay {
           if editable {
@@ -1108,11 +1199,18 @@ private struct TimedEvents: View {
           at: value.location,
           in: geometry,
           save: { [data, navigation] event, times in
-            try await data.updateEventTime(event, startMs: times.startMs, endMs: times.endMs, zone: navigation.zone)
+            if let taskId = event.taskId {
+              try await data.tasks.schedule(taskId, TaskSchedule(startMs: times.startMs, endMs: times.endMs))
+            } else {
+              try await data.updateEventTime(event, startMs: times.startMs, endMs: times.endMs, zone: navigation.zone)
+            }
           },
           failed: { [data] error in
             print("updateEventTime failed:", error)
-            data.announce("Couldn't reschedule \(event.title).")
+            data.announce(
+              event.taskId == nil
+                ? "Couldn't reschedule \(event.title)." : TasksData.failure("move \(event.title)", error)
+            )
           }
         )
       }

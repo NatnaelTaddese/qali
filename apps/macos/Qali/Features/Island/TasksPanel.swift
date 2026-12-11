@@ -76,7 +76,7 @@ struct TasksPanel: View {
           if shown.allSatisfy(\.rows.isEmpty) {
             note(
               tab == .today
-                ? "Nothing due today. Add a task above, or look at what's upcoming."
+                ? "Nothing due today. Add a task below, or look at what's upcoming."
                 : "Nothing due in the next seven days."
             )
           }

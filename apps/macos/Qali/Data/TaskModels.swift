@@ -12,6 +12,9 @@ extension ConvexAPI {
   static let setTaskStatus = "domains/tasks/mutations:setTaskStatus"
   static let trashTask = "domains/tasks/mutations:trashTask"
   static let restoreTask = "domains/tasks/mutations:restoreTask"
+  static let createTaskList = "domains/tasks/mutations:createList"
+  static let updateTaskList = "domains/tasks/mutations:updateList"
+  static let deleteTaskList = "domains/tasks/mutations:deleteList"
   static let listTaskConnections = "domains/tasks/connections:listConnections"
   static let listTaskProviders = "domains/tasks/connections:listProviders"
   static let connectTaskAccounts = "domains/tasks/connections:connectTaskAccounts"
@@ -105,9 +108,23 @@ nonisolated struct TaskList: Codable, Hashable, Identifiable, Sendable {
     case name, color, sortKey, isInbox, writable, provider, capabilities
   }
 
-  var colorKey: EventPaletteKey {
+  /// The colours a list can take (the backend's TASK_LIST_COLORS), in the
+  /// order the picker shows them.
+  static let colors = ["neutral", "1", "2", "3", "4", "5", "6", "7", "8"]
+  /// The backend's MAX_LIST_NAME_LENGTH.
+  static let maxNameLength = 80
+
+  /// The name can be changed here: not the Inbox's, nor a synced list's
+  /// whose app keeps its own names.
+  var canRename: Bool { !isInbox && writable && capabilities.manageLists }
+  /// The list can be deleted here (its tasks moved to the Inbox or deleted).
+  var canDelete: Bool { !isInbox && writable && capabilities.manageLists }
+
+  static func colorKey(_ color: String) -> EventPaletteKey {
     Int(color).flatMap { (1...8).contains($0) ? EventPaletteKey(rawValue: "--event-\($0)") : nil } ?? .neutral
   }
+
+  var colorKey: EventPaletteKey { Self.colorKey(color) }
 
   /// "Todoist" for a synced list, nil for Qali's own.
   var providerName: String? {

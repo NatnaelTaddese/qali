@@ -17,6 +17,8 @@ struct TaskDetailPanel: View {
   @State private var notes = ""
   @State private var newSubtask = ""
   @State private var addingSubtask = false
+  /// The list field's "New List…" popover is open.
+  @State private var makingList = false
   @FocusState private var focus: Field?
 
   fileprivate enum Field { case title, notes, subtask }
@@ -91,53 +93,67 @@ struct TaskDetailPanel: View {
     let caps = list.capabilities
     let editable = list.writable
     let tint = Palette.event(list.colorKey)
-    return VStack(alignment: .leading, spacing: 12) {
+    let dated = task.parentTaskId == nil || caps.subtasks == "native"
+    return VStack(alignment: .leading, spacing: 10) {
+      // On the fields' grid: the back chevron and the tick in the icon
+      // column, "Tasks" (or the parent task) and the title in the values'.
       HStack(alignment: .top, spacing: 8) {
-        TasksBackButton { island.open(.tasks) }
-          .padding(.top, 1)
-        TaskTick(done: task.isDone, tint: tint, size: 20) {
-          tasks.setDone(task, !task.isDone, zone: zone, use24h: navigation.use24h)
-        }
-        .padding(.top, 1)
-        VStack(alignment: .leading, spacing: 3) {
-          if let parent = current.parentTitle {
-            Text("In “\(parent)”")
-              .font(.sans(TextSize.xs))
-              .foregroundStyle(Palette.mutedForeground)
+        VStack(alignment: .leading, spacing: 2) {
+          TasksBackButton(label: current.parentTitle ?? "Tasks") {
+            if let parent = task.parentTaskId { island.open(.task(parent)) } else { island.open(.tasks) }
           }
-          TextField("Title", text: $title, axis: .vertical)
-            .textFieldStyle(.plain)
-            .font(.sans(TextSize.base, .semibold))
-            .strikethrough(task.isDone, color: Palette.mutedForeground)
-            .lineLimit(1...3)
-            .focused($focus, equals: .title)
-            .onSubmit { focus = nil }
-            .disabled(!editable)
+          HStack(alignment: .top, spacing: FieldRow<EmptyView>.gap) {
+            TaskTick(done: task.isDone, tint: tint, size: 20) {
+              tasks.setDone(task, !task.isDone, zone: zone, use24h: navigation.use24h)
+            }
+            // The ring's centre on the title's first line.
+            .padding(.top, -4)
+            .frame(width: FieldRow<EmptyView>.iconWidth)
+            TextField("Title", text: $title, axis: .vertical)
+              .textFieldStyle(.plain)
+              .font(.sans(TextSize.base, .semibold))
+              .strikethrough(task.isDone, color: Palette.mutedForeground)
+              .lineLimit(1...3)
+              .focused($focus, equals: .title)
+              .onSubmit { focus = nil }
+              .disabled(!editable)
+          }
         }
-        .padding(.top, 4)
         Spacer(minLength: 0)
         IslandCloseButton(action: island.close)
       }
 
-      VStack(alignment: .leading, spacing: 8) {
-        if task.parentTaskId == nil {
-          FieldRow(symbol: "list.bullet") {
-            listMenu(task, list: list, editable: editable)
-          }
-        }
-        if task.parentTaskId == nil || caps.subtasks == "native" {
-          FieldRow(symbol: "calendar") {
-            TaskDueRow(task: task, allowsTime: caps.dueTime, editable: editable, zone: zone, navigation: navigation) {
-              tasks.update(task.id, TaskEdit(due: .some($0)), zone: zone)
+      // Things that belong together share a row: where the task lives and
+      // how much it matters; then its date, time and repeat.
+      VStack(alignment: .leading, spacing: 4) {
+        if task.parentTaskId == nil || caps.priority {
+          HStack(spacing: 18) {
+            if task.parentTaskId == nil {
+              FieldRow(dot: tint) { listMenu(task, list: list, editable: editable) }
+                .fixedSize()
+            }
+            if caps.priority {
+              let flag = task.priority > 0 ? "flag.fill" : "flag"
+              if task.parentTaskId == nil {
+                SideField(symbol: flag, tint: priorityTint(task.priority)) { priorityMenu(task, editable: editable) }
+              } else {
+                // First in its row (a subtask has no list): on the grid.
+                FieldRow(symbol: flag, tint: priorityTint(task.priority)) { priorityMenu(task, editable: editable) }
+              }
             }
           }
-          if caps.recurrence, task.dueMs != nil || task.recurrence != nil {
-            FieldRow(symbol: "repeat") { repeatMenu(task, editable: editable) }
-          }
         }
-        if caps.priority {
-          FieldRow(symbol: task.priority > 0 ? "flag.fill" : "flag", tint: priorityTint(task.priority)) {
-            priorityMenu(task, editable: editable)
+        if dated {
+          HStack(spacing: 18) {
+            FieldRow(symbol: "calendar") {
+              TaskDueRow(task: task, allowsTime: caps.dueTime, editable: editable, zone: zone, navigation: navigation) {
+                tasks.update(task.id, TaskEdit(due: .some($0)), zone: zone)
+              }
+            }
+            .fixedSize()
+            if caps.recurrence {
+              SideField(symbol: "repeat") { repeatMenu(task, editable: editable) }
+            }
           }
         }
         if caps.tags, !task.tags.isEmpty {
@@ -150,7 +166,7 @@ struct TaskDetailPanel: View {
         subtasks(current, tint: tint, editable: editable)
       }
 
-      if task.parentTaskId == nil || caps.subtasks == "native" {
+      if dated {
         NotesWell(text: $notes, editable: editable, focus: $focus, field: .notes)
       }
 
@@ -159,6 +175,7 @@ struct TaskDetailPanel: View {
   }
 
   // MARK: Fields
+
 
   private func listMenu(_ task: TaskItem, list: TaskList, editable: Bool) -> some View {
     Menu {
@@ -170,9 +187,10 @@ struct TaskDetailPanel: View {
         }
         .disabled(option.id == list.id)
       }
+      Divider()
+      Button("New List…") { makingList = true }
     } label: {
       HStack(spacing: 6) {
-        Circle().fill(Palette.event(list.colorKey)).frame(width: 7, height: 7)
         Text(list.name).foregroundStyle(Palette.foreground)
         if let provider = list.providerName {
           HStack(spacing: 4) {
@@ -192,6 +210,23 @@ struct TaskDetailPanel: View {
       }
     }
     .fieldMenu(editable: editable)
+    #if DEBUG
+      // `-QaliTaskNewList YES` opens the New List popover.
+      .task {
+        guard UserDefaults.standard.bool(forKey: "QaliTaskNewList") else { return }
+        try? await Task.sleep(for: .seconds(1))
+        makingList = true
+      }
+    #endif
+    .popover(isPresented: $makingList, arrowEdge: .top) {
+      NewListPopover(color: tasks.nextListColor()) { name, color in
+        let id = try await tasks.createList(name: name, color: color)
+        tasks.update(task.id, TaskEdit(listId: id), zone: zone)
+        makingList = false
+      } cancel: {
+        makingList = false
+      }
+    }
   }
 
   private func repeatMenu(_ task: TaskItem, editable: Bool) -> some View {
@@ -219,7 +254,7 @@ struct TaskDetailPanel: View {
         Button("Doesn't repeat", role: .destructive) { set(nil) }
       }
     } label: {
-      Text(task.recurrence == nil ? "Doesn't repeat" : summary ?? "Repeats")
+      Text(task.recurrence == nil ? "No repeat" : summary ?? "Repeats")
         .foregroundStyle(task.recurrence == nil ? Palette.mutedForeground : Palette.foreground)
     }
     .fieldMenu(editable: editable)
@@ -281,14 +316,14 @@ struct TaskDetailPanel: View {
         .font(.sans(10.5, .medium))
         .kerning(0.5)
         .foregroundStyle(Palette.mutedForeground)
-        .padding(.top, 6)
-        .padding(.bottom, 4)
+        .padding(.bottom, 2)
       ForEach(current.subtasks) { sub in
-        HStack(spacing: 6) {
+        HStack(spacing: FieldRow<EmptyView>.gap) {
           // In the list's colour, as the task's own tick is.
           TaskTick(done: sub.isDone, tint: tint, size: 14) {
             tasks.setDone(sub, !sub.isDone, zone: zone, use24h: navigation.use24h)
           }
+          .frame(width: FieldRow<EmptyView>.iconWidth)
           Button {
             island.open(.task(sub.id))
           } label: {
@@ -302,14 +337,13 @@ struct TaskDetailPanel: View {
           }
           .buttonStyle(.plain)
         }
-        .frame(height: 26)
-        .padding(.leading, -4)
+        .frame(height: 24)
       }
       if editable {
-        HStack(spacing: 10) {
+        HStack(spacing: FieldRow<EmptyView>.gap) {
           Image(systemName: addingSubtask ? "hourglass" : "plus")
             .font(.system(size: 10, weight: .semibold))
-            .frame(width: 14)
+            .frame(width: FieldRow<EmptyView>.iconWidth)
             .foregroundStyle(Palette.mutedForeground)
           TextField("Add subtask", text: $newSubtask)
             .textFieldStyle(.plain)
@@ -317,7 +351,7 @@ struct TaskDetailPanel: View {
             .focused($focus, equals: .subtask)
             .onSubmit { addSubtask(to: current.task) }
         }
-        .frame(height: 26)
+        .frame(height: 24)
       }
     }
   }
@@ -371,23 +405,68 @@ struct TaskDetailPanel: View {
 
 // MARK: - Pieces
 
-/// An icon and the field it labels.
+/// An icon and the field it labels. Everything in the panel sits on its
+/// grid: icons (ticks, the back chevron) centred in a column `iconWidth`
+/// wide, values `gap` after it.
 private struct FieldRow<Content: View>: View {
+  static var iconWidth: CGFloat { 16 }
+  static var gap: CGFloat { 10 }
+
+  var symbol: String?
+  var tint: Color?
+  /// The list's colour as a dot, in place of an icon.
+  var dot: Color?
+  @ViewBuilder var content: Content
+
+  init(symbol: String, tint: Color? = nil, @ViewBuilder content: () -> Content) {
+    self.symbol = symbol
+    self.tint = tint
+    self.content = content()
+  }
+
+  init(dot: Color, @ViewBuilder content: () -> Content) {
+    self.dot = dot
+    self.content = content()
+  }
+
+  var body: some View {
+    HStack(spacing: Self.gap) {
+      Group {
+        if let dot {
+          Circle().fill(dot).frame(width: 9, height: 9)
+        } else if let symbol {
+          Image(systemName: symbol)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(tint ?? Palette.mutedForeground)
+        }
+      }
+      .frame(width: Self.iconWidth)
+      content
+        .font(.sans(TextSize.sm))
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    // One height for every field, chips or not, so they're evenly spaced.
+    .frame(minHeight: 24)
+  }
+}
+
+/// A field in the right-hand column: a smaller icon beside its value.
+private struct SideField<Content: View>: View {
   let symbol: String
   var tint: Color?
   @ViewBuilder var content: Content
 
   var body: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 6) {
       Image(systemName: symbol)
-        .font(.system(size: 12, weight: .medium))
+        .font(.system(size: 11, weight: .medium))
         .foregroundStyle(tint ?? Palette.mutedForeground)
-        .frame(width: 16)
+        .frame(width: 14)
       content
         .font(.sans(TextSize.sm))
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .lineLimit(1)
     }
-    .frame(minHeight: 22)
+    .frame(minHeight: 24)
   }
 }
 
@@ -403,23 +482,37 @@ extension View {
   }
 }
 
+/// "‹ Tasks" above the title (or the parent task's name, for a subtask):
+/// the chevron in the icon column, the name in the values'.
 private struct TasksBackButton: View {
+  var label = "Tasks"
   let action: () -> Void
   @State private var hovering = false
 
   var body: some View {
     Button(action: action) {
-      Image(systemName: "chevron.left")
-        .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(hovering ? Palette.foreground : Palette.mutedForeground)
-        .frame(width: 24, height: 24)
-        .background(Circle().fill(Palette.foreground.opacity(hovering ? 0.08 : 0)))
-        .contentShape(.circle)
+      HStack(spacing: FieldRow<EmptyView>.gap) {
+        Image(systemName: "chevron.left")
+          .font(.system(size: 10, weight: .bold))
+          .frame(width: FieldRow<EmptyView>.iconWidth)
+        Text(label)
+          .font(.sans(TextSize.xs, .medium))
+          .lineLimit(1)
+      }
+      .foregroundStyle(hovering ? Palette.foreground : Palette.mutedForeground)
+      .frame(height: 20)
+      // A hover fill a little wider than the grid, which it mustn't move.
+      .padding(.leading, 2)
+      .padding(.trailing, 8)
+      .background(Capsule().fill(Palette.foreground.opacity(hovering ? 0.08 : 0)))
+      .padding(.leading, -2)
+      .contentShape(.capsule)
     }
     .buttonStyle(.plain)
     .onHover { hovering = $0 }
-    .accessibilityLabel("Back to tasks")
-    .help("Back to tasks")
+    .animation(.easeOut(duration: 0.12), value: hovering)
+    .accessibilityLabel("Back to \(label)")
+    .help("Back to \(label)")
   }
 }
 
@@ -555,6 +648,70 @@ private struct TaskDueRow: View {
   }
 }
 
+/// A new list for the task, made in qali: a name and a colour, then Add
+/// moves the task into it.
+private struct NewListPopover: View {
+  @State var color: String
+  let create: (String, String) async throws -> Void
+  let cancel: () -> Void
+
+  @State private var name = ""
+  @State private var busy = false
+  @State private var failure: String?
+  @FocusState private var focused: Bool
+
+  private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Text("New list")
+        .font(.sans(TextSize.sm, .semibold))
+      HStack(spacing: 8) {
+        Circle()
+          .fill(Palette.event(TaskList.colorKey(color)))
+          .frame(width: 10, height: 10)
+        TextField("Name", text: $name)
+          .textFieldStyle(.roundedBorder)
+          .focused($focused)
+          .onSubmit(submit)
+          .disabled(busy)
+      }
+      ListColorSwatches(selected: color) { color = $0 }
+      if let failure {
+        Text(failure)
+          .font(.sans(TextSize.xs))
+          .foregroundStyle(Palette.destructive)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      HStack {
+        Spacer()
+        Button("Cancel", action: cancel)
+        Button(busy ? "Adding…" : "Add", action: submit)
+          .keyboardShortcut(.defaultAction)
+          .disabled(trimmed.isEmpty || busy)
+      }
+    }
+    .padding(14)
+    .frame(width: 264)
+    .onAppear { focused = true }
+  }
+
+  private func submit() {
+    guard !trimmed.isEmpty, !busy else { return }
+    busy = true
+    failure = nil
+    let name = String(trimmed.prefix(TaskList.maxNameLength))
+    Task {
+      do {
+        try await create(name, color)
+      } catch {
+        failure = TasksData.failure("make the list", error)
+        busy = false
+      }
+    }
+  }
+}
+
 /// The quiet action under a picker that takes its value away.
 private struct PickerFoot: View {
   let label: String
@@ -590,13 +747,21 @@ private struct NotesWell: View {
   private var writing: Bool { focus.wrappedValue == field }
 
   var body: some View {
-    TextField(editable ? "Add notes" : "No notes", text: $text, axis: .vertical)
-      .textFieldStyle(.plain)
-      .font(.sans(TextSize.sm))
-      .lineLimit(2...8)
-      .focused(focus, equals: field)
-      .disabled(!editable)
-      .padding(.horizontal, 10)
+    HStack(alignment: .top, spacing: FieldRow<EmptyView>.gap) {
+      Image(systemName: "text.alignleft")
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(Palette.mutedForeground)
+        .frame(width: FieldRow<EmptyView>.iconWidth, height: 18)
+      TextField(editable ? "Add notes" : "No notes", text: $text, axis: .vertical)
+        .textFieldStyle(.plain)
+        .font(.sans(TextSize.sm))
+        .lineLimit(1...8)
+        .focused(focus, equals: field)
+        .disabled(!editable)
+    }
+      // The fill reaches 8pt past the grid on each side, as a row's hover
+      // fill does in the list, so the icon and text stay in their columns.
+      .padding(.horizontal, 8)
       .padding(.vertical, 8)
       .background(
         Palette.foreground.opacity(writing ? 0.075 : hovering && editable ? 0.06 : 0.04),
@@ -607,6 +772,7 @@ private struct NotesWell: View {
       .onHover { hovering = $0 }
       .animation(.easeOut(duration: 0.12), value: writing)
       .animation(.easeOut(duration: 0.12), value: hovering)
+      .padding(.horizontal, -8)
       .padding(.top, 2)
   }
 }
@@ -623,7 +789,7 @@ private struct TaskFooter: View {
   @State private var hovering = false
 
   var body: some View {
-    HStack(spacing: 8) {
+    HStack(spacing: FieldRow<EmptyView>.gap) {
       if let provider = list.provider, TaskAppMark.logo(provider) != nil {
         // A synced task just shows the app's logo; the details are in its tooltip.
         TaskAppMark(provider: provider, size: 16)
@@ -633,6 +799,7 @@ private struct TaskFooter: View {
       } else {
         Image(systemName: list.provider == nil ? "checkmark.circle" : "arrow.triangle.2.circlepath")
           .font(.system(size: 11, weight: .medium))
+          .frame(width: FieldRow<EmptyView>.iconWidth)
         Text(source)
           .font(.sans(TextSize.xs))
           .lineLimit(1)

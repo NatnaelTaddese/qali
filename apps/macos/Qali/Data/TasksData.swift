@@ -32,6 +32,11 @@ final class TasksData {
   private var placements: [String: Placement] = [:]
   /// Tasks deleted here, hidden until the server drops them.
   private var trashed: Set<String> = []
+  /// Lists in the order they were just dragged into, until the server's
+  /// keys catch up.
+  private var listOrder: [String]?
+  /// Lists deleted here, hidden until the server drops them.
+  private var deletedLists: Set<String> = []
   /// Shows a line above the island (CalendarData's notice).
   @ObservationIgnored var announce: ((String) -> Void)?
   #if DEBUG
@@ -138,10 +143,18 @@ final class TasksData {
 
   var lists: [TaskList] {
     #if DEBUG
-      if let fixture { return fixture.lists }
+      if let fixture { return ordered(fixture.lists) }
     #endif
-    return (listsQuery.value ?? []).sorted { a, b in
+    return ordered(listsQuery.value ?? [])
+  }
+
+  /// The Inbox first, then by key, or as just dragged.
+  private func ordered(_ source: [TaskList]) -> [TaskList] {
+    let live = source.filter { !deletedLists.contains($0.id) }
+    let rank = Dictionary((listOrder ?? []).enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+    return live.sorted { a, b in
       if a.isInbox != b.isInbox { return a.isInbox }
+      if let x = rank[a.id], let y = rank[b.id], x != y { return x < y }
       return a.sortKey < b.sortKey
     }
   }
@@ -267,6 +280,93 @@ final class TasksData {
     if aDay != bDay { return !aDay }
     if let x = a.dueMs, let y = b.dueMs, x != y { return x < y }
     return a.sortKey < b.sortKey
+  }
+
+  // MARK: Lists
+
+  /// Makes a list, in `connectionId`'s app when set, and returns its id.
+  @discardableResult
+  func createList(name: String, color: String, connectionId: String? = nil) async throws -> String {
+    #if DEBUG
+      if let fixture { return fixture.createList(name: name, color: color, provider: connectionId == nil ? nil : "todoist") }
+    #endif
+    return try await Self.call(client, ConvexAPI.createTaskList) {
+      var args: [String: ConvexEncodable?] = ["name": name, "color": color]
+      if let connectionId { args["connectionId"] = connectionId }
+      return args
+    }
+  }
+
+  /// Renames or recolours a list.
+  func updateList(_ list: TaskList, name: String? = nil, color: String? = nil) async throws {
+    #if DEBUG
+      if let fixture {
+        fixture.updateList(list.id, name: name, color: color)
+        return
+      }
+    #endif
+    let id = list.id
+    let _: IgnoredResult = try await Self.call(client, ConvexAPI.updateTaskList) {
+      var args: [String: ConvexEncodable?] = ["listId": id]
+      if let name { args["name"] = name }
+      if let color { args["color"] = color }
+      return args
+    }
+  }
+
+  /// Puts lists in `order` (ids, the Inbox left out): it shows at once, and
+  /// the moved list is keyed between its new neighbours.
+  func reorderLists(_ order: [String], moved id: String) async throws {
+    let before = listOrder
+    listOrder = order
+    guard let index = order.firstIndex(of: id) else { return }
+    let prev = index > 0 ? order[index - 1] : nil
+    let next = index + 1 < order.count ? order[index + 1] : nil
+    #if DEBUG
+      if let fixture {
+        fixture.reorderLists(order)
+        listOrder = nil
+        return
+      }
+    #endif
+    do {
+      let _: IgnoredResult = try await Self.call(client, ConvexAPI.updateTaskList) {
+        ["listId": id, "prevListId": prev, "nextListId": next]
+      }
+      // The lists' new keys arrive with the subscription just behind.
+      try? await Task.sleep(for: .seconds(1))
+      if listOrder == order { listOrder = nil }
+    } catch {
+      listOrder = before
+      throw error
+    }
+  }
+
+  /// Deletes a list; its tasks move to the Inbox, or go with it.
+  func deleteList(_ list: TaskList, moveTasksToInbox: Bool) async throws {
+    deletedLists.insert(list.id)
+    #if DEBUG
+      if let fixture {
+        fixture.deleteList(list.id, moveTasksToInbox: moveTasksToInbox)
+        return
+      }
+    #endif
+    let id = list.id
+    do {
+      let _: IgnoredResult = try await Self.call(client, ConvexAPI.deleteTaskList) {
+        ["listId": id, "tasks": moveTasksToInbox ? "moveToInbox" : "delete"]
+      }
+    } catch {
+      deletedLists.remove(list.id)
+      throw error
+    }
+  }
+
+  /// A colour for a new list: the first no list has yet, else the next in turn.
+  func nextListColor() -> String {
+    let used = Set(lists.map(\.color))
+    let hues = TaskList.colors.dropFirst()
+    return hues.first { !used.contains($0) } ?? hues[hues.startIndex + lists.count % hues.count]
   }
 
   // MARK: Writing

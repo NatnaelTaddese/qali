@@ -53,7 +53,7 @@ struct AssistantCornerButton: View {
       MascotGlyph(fill: fill, beat: beat)
         .frame(width: 22, height: 22)
         // The dock's resting ink and halo, so the two read as one set.
-        .foregroundStyle(isOpen || hovering ? Palette.foreground : Palette.foreground.opacity(0.72))
+        .foregroundStyle(isOpen || hovering ? Palette.foreground : DockInk.rest)
         .shadow(color: Palette.background.opacity(0.55), radius: 1.5)
         .frame(width: AssistantPanel.buttonSize, height: AssistantPanel.buttonSize)
         .contentShape(.circle)

@@ -125,6 +125,38 @@
       }
     }
 
+    func createList(name: String, color: String, provider: String?) -> String {
+      nextId += 1
+      let id = "l\(nextId)"
+      let key = (lists.map(\.sortKey).max() ?? "a") + "1"
+      lists.append(TaskList(
+        id: id, name: name, color: color, sortKey: key, isInbox: false, writable: true, provider: provider,
+        capabilities: .qali
+      ))
+      return id
+    }
+
+    func updateList(_ id: String, name: String?, color: String?) {
+      guard let index = lists.firstIndex(where: { $0.id == id }) else { return }
+      if let name { lists[index].name = name }
+      if let color { lists[index].color = color }
+    }
+
+    func reorderLists(_ order: [String]) {
+      for (rank, id) in order.enumerated() {
+        if let index = lists.firstIndex(where: { $0.id == id }) { lists[index].sortKey = String(format: "a%04d", rank) }
+      }
+    }
+
+    func deleteList(_ id: String, moveTasksToInbox: Bool) {
+      lists.removeAll { $0.id == id }
+      if moveTasksToInbox {
+        for index in tasks.indices where tasks[index].listId == id { tasks[index].listId = "inbox" }
+      } else {
+        tasks.removeAll { $0.listId == id }
+      }
+    }
+
     func create(_ parsed: QuickAddResult, listId: String?, parentId: String?) -> String {
       nextId += 1
       let id = "f\(nextId)"

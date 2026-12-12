@@ -24,6 +24,9 @@ struct NotificationsButton: View {
       // for unread, and a swing when it opens or something new comes in.
       BellGlyph(fill: fill, beat: swing, dot: dot)
         .frame(width: 18, height: 18)
+        // The dock's solid resting ink, not the toolbar's translucent one,
+        // which doubled up where the handle meets the cup.
+        .foregroundStyle(isOpen ? Palette.foreground : DockInk.rest)
     }
     .onAppear {
       fill = isOpen ? 1 : 0

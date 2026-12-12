@@ -25,10 +25,14 @@ enum DockInk {
   static let green = Palette.event(4)
   /// The dark ink drawn on the solid green card.
   static let greenInk = Color(red: 20 / 255, green: 48 / 255, blue: 29 / 255)
+  /// The resting ink: the text colour 72% of the way from the background,
+  /// as one solid colour. Translucent ink doubled up wherever a glyph's
+  /// lines crossed or met its fills.
+  static let rest = Palette.foreground.mix(with: Palette.background, by: 0.28)
 }
 
-/// One dock glyph, drawn on a 24pt grid like the design canvas: round 2.6
-/// strokes (heavy enough to read over busy glass) in the button's colour with
+/// One dock glyph, drawn on a 24pt grid like the design canvas: round 2pt
+/// outlines at rest (2.6 once filled) in the button's colour with
 /// a Qali-red accent ("Soft line"), and Tasks as a green card ("Gummy"). `fill` crossfades the outline into a
 /// solid version that pops in from 0.78 (a spring may carry it past 1, which
 /// is the overshoot); `beat` plays the face's own flourish after it fills.
@@ -87,6 +91,11 @@ struct DockGlyph: View, Animatable {
 
   // MARK: Outline ("Soft line")
 
+  /// The outline's stroke, lighter than the filled glyph's 2.6 so the
+  /// active button stands out from the rest. The plus, having nothing but
+  /// its two lines, draws half a point heavier.
+  static let line: CGFloat = 2
+
   private func drawLine(in context: inout GraphicsContext) {
     switch face {
     case .calendar:
@@ -94,7 +103,7 @@ struct DockGlyph: View, Animatable {
       path.addLines([CGPoint(x: 8, y: 3), CGPoint(x: 8, y: 6.5)])
       path.addLines([CGPoint(x: 16, y: 3), CGPoint(x: 16, y: 6.5)])
       path.addLines([CGPoint(x: 3.5, y: 10.5), CGPoint(x: 20.5, y: 10.5)])
-      context.stroke(path, with: .foreground, style: Self.stroke(2.6))
+      context.stroke(path, with: .foreground, style: Self.stroke(Self.line))
       context.fill(Self.circle(15.5, 15.5, 2), with: .color(DockInk.red))
 
     case .tasks:
@@ -105,13 +114,13 @@ struct DockGlyph: View, Animatable {
       lines.addPath(Self.circle(8.6, 15, 2.1))
       lines.addLines([CGPoint(x: 12.8, y: 9), CGPoint(x: 17, y: 9)])
       lines.addLines([CGPoint(x: 12.8, y: 15), CGPoint(x: 16, y: 15)])
-      context.stroke(lines, with: .foreground, style: Self.stroke(2.6))
+      context.stroke(lines, with: .foreground, style: Self.stroke(Self.line))
 
     case .newEvent:
       var plus = Path()
       plus.addLines([CGPoint(x: 12, y: 5.5), CGPoint(x: 12, y: 18.5)])
       plus.addLines([CGPoint(x: 5.5, y: 12), CGPoint(x: 18.5, y: 12)])
-      context.stroke(plus, with: .foreground, style: Self.stroke(3.1))
+      context.stroke(plus, with: .foreground, style: Self.stroke(Self.line + 0.5))
       context.fill(Self.circle(19.3, 4.7, 1.7), with: .color(DockInk.red))
 
     case .booking:
@@ -124,10 +133,10 @@ struct DockGlyph: View, Animatable {
       body.addLine(to: CGPoint(x: 20.5, y: 11))
       body.addLines([CGPoint(x: 8, y: 3), CGPoint(x: 8, y: 6.5)])
       body.addLines([CGPoint(x: 15.5, y: 3), CGPoint(x: 15.5, y: 6.5)])
-      context.stroke(body, with: .foreground, style: Self.stroke(2.6))
+      context.stroke(body, with: .foreground, style: Self.stroke(Self.line))
       var clock = Self.circle(17, 17, 4.6)
       clock.addLines([CGPoint(x: 17, y: 15), CGPoint(x: 17, y: 17.2), CGPoint(x: 18.4, y: 18.2)])
-      context.stroke(clock, with: .color(DockInk.red), style: Self.stroke(2.6))
+      context.stroke(clock, with: .color(DockInk.red), style: Self.stroke(Self.line))
     }
   }
 
@@ -263,9 +272,9 @@ struct MascotGlyph: View, Animatable {
     }
   }
 
-  /// The dock's 2.6-on-24 stroke, on the mascot's 236 grid, a touch lighter
-  /// because the ghost is drawn larger.
-  private static let stroke = StrokeStyle(lineWidth: 24, lineCap: .round, lineJoin: .round)
+  /// The dock's resting outline (2-on-24) on the mascot's 236 grid, a touch
+  /// lighter because the ghost is drawn larger.
+  private static let stroke = StrokeStyle(lineWidth: 24 * DockGlyph.line / 2.6, lineCap: .round, lineJoin: .round)
 
   var body: some View {
     Canvas { context, size in
@@ -313,7 +322,7 @@ struct MascotGlyph: View, Animatable {
   }
 }
 
-/// The toolbar's notification bell in the dock's style: a round 2.6 outline
+/// The toolbar's notification bell in the dock's style: a round 2pt outline
 /// at rest and a solid bell while the feed is open, with a red dot (punched
 /// clear of the bell) for unread notifications. It swings as it fills and
 /// whenever a new notification arrives.
@@ -334,7 +343,9 @@ struct BellGlyph: View, Animatable {
     }
   }
 
-  private static let stroke = StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round)
+  /// The resting outline, as light as the dock's; the solid bell keeps 2.6.
+  private static let stroke = StrokeStyle(lineWidth: DockGlyph.line, lineCap: .round, lineJoin: .round)
+  private static let solidStroke = StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round)
 
   /// The bell's cup, flaring at the rim.
   private static let cup: Path = {
@@ -383,8 +394,8 @@ struct BellGlyph: View, Animatable {
         solid.scaleBy(x: scale, y: scale)
         solid.translateBy(x: -12, y: -12)
         solid.fill(Self.cup, with: .foreground)
-        solid.stroke(Self.cup, with: .foreground, style: Self.stroke)
-        solid.stroke(Self.parts, with: .foreground, style: Self.stroke)
+        solid.stroke(Self.cup, with: .foreground, style: Self.solidStroke)
+        solid.stroke(Self.parts, with: .foreground, style: Self.solidStroke)
       }
       let dot = max(dot, 0)
       if dot > 0 {

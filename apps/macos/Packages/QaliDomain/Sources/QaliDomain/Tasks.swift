@@ -55,6 +55,8 @@ public struct QuickAddResult: Equatable, Sendable {
     case due(String)
     case repeats(String)
     case list(String)
+    /// A `#word` that names no list, when the caller makes new ones.
+    case newList(String)
     case tag(String)
     case priority(Int)
 
@@ -63,6 +65,7 @@ public struct QuickAddResult: Equatable, Sendable {
       case .due(let text): text
       case .repeats(let text): text
       case .list(let name): name
+      case .newList(let name): "New list: \(name)"
       case .tag(let tag): "@\(tag)"
       case .priority(let level): level >= 3 ? "High priority" : level == 2 ? "Medium priority" : "Low priority"
       }
@@ -77,6 +80,9 @@ public struct QuickAddResult: Equatable, Sendable {
   public var recurrence: [String]?
   /// The name of the list a `#word` matched, as the caller gave it.
   public var listName: String?
+  /// A list to make for the task: the first `#word` that matched none (with
+  /// a letter in it, so "#42" stays a number), tidied into a name.
+  public var newListName: String?
   public var tags: [String] = []
   /// 0 (none) … 3 (high), the backend's scale.
   public var priority = 0
@@ -108,9 +114,11 @@ public enum TaskQuickAdd {
 
   /// Reads `text` as of `now` in `zone`. `lists` are the names a `#word` may
   /// pick (matched ignoring case, spaces and dashes); a `#word` that names
-  /// none stays in the title.
+  /// none stays in the title, unless `offersNewList`, when the first such one
+  /// becomes `newListName`.
   public static func parse(
-    _ text: String, now: Date, zone: WorkingZone, lists: [String] = [], use24h: Bool = false
+    _ text: String, now: Date, zone: WorkingZone, lists: [String] = [], use24h: Bool = false,
+    offersNewList: Bool = false
   ) -> QuickAddResult {
     var work = text
     var result = QuickAddResult(title: "")
@@ -289,6 +297,12 @@ public enum TaskQuickAdd {
       result.listName = name
       return true
     }
+    if offersNewList, result.listName == nil {
+      take("(?<![\\w@#])#([\\p{L}\\p{N}_-]*\\p{L}[\\p{L}\\p{N}_-]*)") { groups in
+        result.newListName = listName(fromHash: groups[1]!)
+        return true
+      }
+    }
 
     // Tags, every one.
     while true {
@@ -330,11 +344,21 @@ public enum TaskQuickAdd {
       result.tokens.append(.repeats(repeatLabel))
     }
     if let listName = result.listName { result.tokens.append(.list(listName)) }
+    if let newListName = result.newListName { result.tokens.append(.newList(newListName)) }
     for tag in result.tags { result.tokens.append(.tag(tag)) }
     if result.priority > 0 { result.tokens.append(.priority(result.priority)) }
 
     result.title = work.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     return result
+  }
+
+  /// "#side-project" as a list name: "Side project". Dashes and underscores
+  /// become spaces and the first letter is capitalised; the rest is kept as
+  /// typed, so "#NYC" stays "NYC".
+  static func listName(fromHash word: String) -> String {
+    let spaced = word.replacingOccurrences(of: "[-_]+", with: " ", options: .regularExpression)
+      .trimmingCharacters(in: .whitespaces)
+    return spaced.prefix(1).uppercased() + spaced.dropFirst()
   }
 
   /// A list name as a `#word` can spell it: no case, spaces or dashes.

@@ -20,6 +20,15 @@ nonisolated final class CookieJar: @unchecked Sendable {
 
   init(account: String = "better-auth-cookies") {
     self.account = account
+    #if DEBUG
+      // A pinned scene (`-QaliScene`) never signs in, so it leaves the
+      // Keychain alone: an ad-hoc rebuild reading it would put a password
+      // prompt on screen, and a launch hidden for a capture would sit behind it.
+      if UserDefaults.standard.string(forKey: "QaliScene") != nil {
+        entries = [:]
+        return
+      }
+    #endif
     if let data = Keychain.read(account),
       let decoded = try? JSONDecoder().decode([String: Entry].self, from: data)
     {

@@ -70,7 +70,8 @@ struct TasksPanel: View {
   var body: some View {
     let now = Date.now
     let parsed = TaskQuickAdd.parse(
-      text, now: now, zone: zone, lists: tasks.writableLists.map(\.name), use24h: navigation.use24h
+      text, now: now, zone: zone, lists: tasks.writableLists.map(\.name), use24h: navigation.use24h,
+      offersNewList: true
     )
     let sections = tasks.sections(now: now, zone: zone)
     let shown = panelSections(sections, now: now)
@@ -585,13 +586,23 @@ struct TasksPanel: View {
     Task {
       defer { adding = false }
       do {
-        try await tasks.create(parsed, listId: nil, zone: zone)
+        // "#name" for a list that doesn't exist yet makes it first.
+        var listId: String?
+        if let name = parsed.newListName {
+          listId = try await tasks.createList(name: name, color: tasks.nextListColor())
+        }
+        try await tasks.create(parsed, listId: listId, zone: zone)
         text = ""
         // A task due on a later day is in Upcoming: say where it went.
-        if let dueMs = parsed.dueMs, tab == .today,
-          daysBetween(zone.startOfDay(.now), taskDueDay(dueMs: dueMs, allDay: parsed.dueAllDay, zone: zone), zone: zone) > 0
-        {
-          data.announce("Added to Upcoming.")
+        let later = parsed.dueMs.map {
+          tab == .today
+            && daysBetween(zone.startOfDay(.now), taskDueDay(dueMs: $0, allDay: parsed.dueAllDay, zone: zone), zone: zone) > 0
+        } ?? false
+        switch (later, parsed.newListName) {
+        case (true, let name?): data.announce("Added to Upcoming, in the new list “\(name)”.")
+        case (false, let name?): data.announce("Added to the new list “\(name)”.")
+        case (true, nil): data.announce("Added to Upcoming.")
+        case (false, nil): break
         }
       } catch {
         data.announce(TasksData.failure("add the task", error))

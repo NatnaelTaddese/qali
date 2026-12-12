@@ -90,7 +90,7 @@ struct DockGlyph: View, Animatable {
   /// The outline's stroke, lighter than the filled glyph's 2.6 so the
   /// active button stands out from the rest. The plus, having nothing but
   /// its two lines, draws half a point heavier.
-  private static let line: CGFloat = 2
+  static let line: CGFloat = 2
 
   private func drawLine(in context: inout GraphicsContext) {
     switch face {
@@ -268,9 +268,9 @@ struct MascotGlyph: View, Animatable {
     }
   }
 
-  /// The dock's 2.6-on-24 stroke, on the mascot's 236 grid, a touch lighter
-  /// because the ghost is drawn larger.
-  private static let stroke = StrokeStyle(lineWidth: 24, lineCap: .round, lineJoin: .round)
+  /// The dock's resting outline (2-on-24) on the mascot's 236 grid, a touch
+  /// lighter because the ghost is drawn larger.
+  private static let stroke = StrokeStyle(lineWidth: 24 * DockGlyph.line / 2.6, lineCap: .round, lineJoin: .round)
 
   var body: some View {
     Canvas { context, size in
@@ -318,7 +318,7 @@ struct MascotGlyph: View, Animatable {
   }
 }
 
-/// The toolbar's notification bell in the dock's style: a round 2.6 outline
+/// The toolbar's notification bell in the dock's style: a round 2pt outline
 /// at rest and a solid bell while the feed is open, with a red dot (punched
 /// clear of the bell) for unread notifications. It swings as it fills and
 /// whenever a new notification arrives.
@@ -339,7 +339,9 @@ struct BellGlyph: View, Animatable {
     }
   }
 
-  private static let stroke = StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round)
+  /// The resting outline, as light as the dock's; the solid bell keeps 2.6.
+  private static let stroke = StrokeStyle(lineWidth: DockGlyph.line, lineCap: .round, lineJoin: .round)
+  private static let solidStroke = StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round)
 
   /// The bell's cup, flaring at the rim.
   private static let cup: Path = {
@@ -388,8 +390,8 @@ struct BellGlyph: View, Animatable {
         solid.scaleBy(x: scale, y: scale)
         solid.translateBy(x: -12, y: -12)
         solid.fill(Self.cup, with: .foreground)
-        solid.stroke(Self.cup, with: .foreground, style: Self.stroke)
-        solid.stroke(Self.parts, with: .foreground, style: Self.stroke)
+        solid.stroke(Self.cup, with: .foreground, style: Self.solidStroke)
+        solid.stroke(Self.parts, with: .foreground, style: Self.solidStroke)
       }
       let dot = max(dot, 0)
       if dot > 0 {

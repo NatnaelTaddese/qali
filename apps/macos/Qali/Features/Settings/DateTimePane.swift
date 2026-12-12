@@ -76,7 +76,7 @@ struct DateTimePane: View {
             Button {
               setRailZones(railIdentifiers.filter { $0 != id })
             } label: {
-              Image(systemName: "minus.circle.fill")
+              Glyph("minus.circle.fill", size: 13)
                 .foregroundStyle(.secondary)
             }
             .buttonStyle(.borderless)
@@ -211,7 +211,7 @@ struct TimeZoneList: View {
   private func row(_ title: String, offset: String? = nil, selected: Bool, action: @escaping () -> Void) -> some View {
     Button(action: action) {
       HStack {
-        Image(systemName: "checkmark")
+        Glyph("checkmark", size: 12)
           .opacity(selected ? 1 : 0)
           .frame(width: 14)
         Text(title).lineLimit(1)

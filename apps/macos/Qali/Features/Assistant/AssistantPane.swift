@@ -293,8 +293,7 @@ struct AssistantPane: View {
 
         if !assistant.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
           Button { send(nil) } label: {
-            Image(systemName: "arrow.up")
-              .font(.system(size: 12, weight: .bold))
+            Glyph("arrow.up", size: 12)
               .foregroundStyle(.white)
               .frame(width: 24, height: 24)
               .background(Circle().fill(assistant.canSend ? BubbleColors.sent : Palette.mutedForeground.opacity(0.5)))
@@ -352,16 +351,14 @@ struct AssistantPane: View {
           HStack(spacing: 2) {
             // Auto mode at a glance: Qali may act without asking.
             if assistant.autoMode {
-              Image(systemName: "bolt.fill")
-                .font(.system(size: 8, weight: .bold))
+              Glyph("bolt.fill", size: 8)
                 .foregroundStyle(BubbleColors.sent)
                 .help("Auto mode is on")
             }
             Text("Qali")
               .font(.sans(TextSize.xs, .medium))
               .foregroundStyle(Palette.foreground)
-            Image(systemName: "chevron.right")
-              .font(.system(size: 8, weight: .bold))
+            Glyph("chevron.right", size: 8)
               .foregroundStyle(Palette.mutedForeground)
           }
         }
@@ -473,8 +470,7 @@ private struct HeaderDisc: View {
   @Environment(\.isEnabled) private var isEnabled
 
   static func icon(_ symbol: String) -> some View {
-    Image(systemName: symbol)
-      .font(.system(size: 13, weight: .medium))
+    Glyph(symbol, size: 13)
       .foregroundStyle(Palette.foreground)
       .frame(width: 30, height: 30)
       .contentShape(.circle)
@@ -657,9 +653,8 @@ private struct SentMessage: View {
         }
       }
       if case .failed = state {
-        Image(systemName: "exclamationmark.circle.fill")
-          .font(.system(size: 17))
-          .foregroundStyle(.white, Palette.destructive)
+        Glyph("exclamationmark.circle.fill", size: 17)
+          .foregroundStyle(Palette.destructive)
           .accessibilityLabel("Not delivered")
       }
     }
@@ -720,8 +715,8 @@ private struct StepChip: View {
       Group {
         switch state {
         case .running: ProgressView().controlSize(.mini).scaleEffect(0.8)
-        case .failed: Image(systemName: "exclamationmark.triangle.fill")
-        case .done: Image(systemName: step.symbol)
+        case .failed: Glyph("exclamationmark.triangle.fill", size: 9.5)
+        case .done: Glyph(step.symbol, size: 9.5)
         }
       }
       .font(.system(size: 9.5, weight: .semibold))
@@ -803,7 +798,11 @@ private struct AssistantTurn: View {
         TypingBubble()
       }
       if message.status == .error {
-        Label(message.error ?? "Something went wrong.", systemImage: "exclamationmark.circle.fill")
+        Label {
+          Text(message.error ?? "Something went wrong.")
+        } icon: {
+          Glyph("exclamationmark.circle.fill", size: TextSize.xs)
+        }
           .font(.sans(TextSize.xs))
           .foregroundStyle(Palette.destructive)
           .padding(.leading, BubbleShape.tailWidth + 4)

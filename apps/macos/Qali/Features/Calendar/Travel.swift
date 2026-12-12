@@ -80,8 +80,7 @@ struct TravelOffer: View {
     // A pill like the island's own nav row: one line of each, sized to its
     // words, and the island's buttons (a soft pill, then the primary one).
     return HStack(spacing: 10) {
-      Image(systemName: "airplane")
-        .font(.system(size: 12, weight: .semibold))
+      Glyph("airplane", size: 12)
         .foregroundStyle(Palette.foreground)
         .frame(width: 30, height: 30)
         .background(Circle().fill(Palette.foreground.opacity(0.08)))

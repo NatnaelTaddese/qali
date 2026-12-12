@@ -643,10 +643,8 @@ struct QuickAddField: View {
               .frame(width: 16, height: 16)
               .transition(.scale(scale: 0.6).combined(with: .opacity))
           } else {
-            Image(systemName: "plus.circle.fill")
-              .font(.system(size: 17))
-              .symbolRenderingMode(.palette)
-              .foregroundStyle(Palette.primaryForeground, Palette.primary.opacity(hovering || focused.wrappedValue ? 1 : 0.85))
+            Glyph("plus.circle.fill", size: 17)
+              .foregroundStyle(Palette.primary.opacity(hovering || focused.wrappedValue ? 1 : 0.85))
               .transition(.scale(scale: 0.6).combined(with: .opacity))
           }
         }
@@ -971,14 +969,12 @@ struct TaskRow: View {
             .lineLimit(1)
           Spacer(minLength: 4)
           if task.priority >= 3, !task.isDone {
-            Image(systemName: "flag.fill")
-              .font(.system(size: 10))
+            Glyph("flag.fill", size: 10)
               .foregroundStyle(Palette.event(.event2))
               .accessibilityLabel("High priority")
           }
           if task.recurrence != nil {
-            Image(systemName: "repeat")
-              .font(.system(size: 10, weight: .semibold))
+            Glyph("repeat", size: 10)
               .foregroundStyle(Palette.mutedForeground)
               .accessibilityLabel("Repeats")
           }
@@ -1033,8 +1029,7 @@ struct TaskTick: View {
           .strokeBorder(tint, lineWidth: 1.5)
           .background(Circle().fill(done ? tint : tint.opacity(hovering ? 0.18 : 0)))
         if done || hovering {
-          Image(systemName: "checkmark")
-            .font(.system(size: size * 0.5, weight: .bold))
+          Glyph("checkmark", size: size * 0.5)
             .foregroundStyle(done ? Palette.background : tint)
         }
       }

@@ -142,8 +142,7 @@ struct SettingsPaneIcon: View {
 
   var body: some View {
     let tile = RoundedRectangle(cornerRadius: 5.5, style: .continuous)
-    Image(systemName: pane.symbol)
-      .font(.system(size: 11.5, weight: .semibold))
+    Glyph(pane.symbol, size: 11.5)
       .foregroundStyle(.white)
       .shadow(color: .black.opacity(0.15), radius: 0.5, y: 0.5)
       .frame(width: 22, height: 22)
@@ -257,10 +256,10 @@ struct SettingsView: View {
         .navigationTitle(navigation.pane.title)
         .toolbar {
           ToolbarItemGroup(placement: .navigation) {
-            Button("Back", systemImage: "chevron.left", action: navigation.goBack)
+            Button("Back", glyph: "chevron.left", size: 15, action: navigation.goBack)
               .disabled(!navigation.canGoBack)
               .help("Back")
-            Button("Forward", systemImage: "chevron.right", action: navigation.goForward)
+            Button("Forward", glyph: "chevron.right", size: 15, action: navigation.goForward)
               .disabled(!navigation.canGoForward)
               .help("Forward")
           }
@@ -288,11 +287,11 @@ struct SettingsView: View {
         case .general, .menuBar: EmptyView()
         }
       } else {
-        ContentUnavailableView(
-          "Not signed in",
-          systemImage: "person.crop.circle.badge.questionmark",
-          description: Text("Sign in to qali to change this.")
-        )
+        ContentUnavailableView {
+          Label { Text("Not signed in") } icon: { Glyph("person.crop.circle.badge.questionmark", size: 40) }
+        } description: {
+          Text("Sign in to qali to change this.")
+        }
       }
     }
   }

@@ -206,11 +206,11 @@ struct CalendarToolbar: ToolbarContent {
         // The month scrolls up and down, so there the arrows turn to say so.
         let turn = Angle.degrees(navigation.view == .month ? 90 : 0)
         Button { navigation.step(-1) } label: {
-          Label("Previous", systemImage: "chevron.left").rotationEffect(turn)
+          Label("Previous", glyph: "chevron.left", size: 15).rotationEffect(turn)
         }
         .help(stepHelp(back: true))
         Button { navigation.step(1) } label: {
-          Label("Next", systemImage: "chevron.right").rotationEffect(turn)
+          Label("Next", glyph: "chevron.right", size: 15).rotationEffect(turn)
         }
         .help(stepHelp(back: false))
       }

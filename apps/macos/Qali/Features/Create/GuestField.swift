@@ -59,8 +59,7 @@ struct GuestField: View {
     let activeIndex = min(active, max(count - 1, 0))
 
     HStack(alignment: .firstTextBaseline, spacing: 10) {
-      Image(systemName: "person.2")
-        .font(.system(size: 12, weight: .medium))
+      Glyph("person.2", size: 12)
         .foregroundStyle(Palette.mutedForeground)
         .frame(width: 16)
       VStack(alignment: .leading, spacing: 6) {
@@ -239,8 +238,7 @@ private struct SuggestionRow: View {
     Button(action: action) {
       HStack(spacing: 8) {
         if let symbol {
-          Image(systemName: symbol)
-            .font(.system(size: 11, weight: .medium))
+          Glyph(symbol, size: 11)
             .foregroundStyle(Palette.mutedForeground)
             .frame(width: 24, height: 24)
             .background(Palette.secondary, in: .circle)
@@ -290,8 +288,7 @@ private struct GuestChip: View {
       }
       if let remove {
         Button(action: remove) {
-          Image(systemName: "xmark")
-            .font(.system(size: 8, weight: .bold))
+          Glyph("xmark", size: 8)
             .foregroundStyle(Palette.mutedForeground)
             .frame(width: 12, height: 12)
             .contentShape(.rect)

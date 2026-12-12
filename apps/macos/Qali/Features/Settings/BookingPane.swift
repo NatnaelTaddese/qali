@@ -141,14 +141,14 @@ struct BookingPane: View {
         }
 
         if let problem = slugProblem {
-          Label(problem, systemImage: "exclamationmark.circle")
+          Label(problem, glyph: "exclamationmark.circle")
             .foregroundStyle(.red)
             .font(.callout)
         }
 
         SettingsRow("Share", detail: "Anyone with the link can request a time") {
           HStack {
-            Button(copied ? "Copied" : "Copy Link", systemImage: copied ? "checkmark" : "doc.on.doc", action: copyLink)
+            Button(copied ? "Copied" : "Copy Link", glyph: copied ? "checkmark" : "doc.on.doc", action: copyLink)
             ShareLink(
               "Share…",
               item: BookingData.publicURL(slug: normalized),
@@ -407,7 +407,7 @@ private struct WeekdayRow: View {
       Text(Self.names[weekday])
         .foregroundStyle(day.enabled ? .primary : .secondary)
         .frame(width: 38, alignment: .leading)
-      Button("Copy to All Open Days", systemImage: "doc.on.doc", action: copyToAll)
+      Button("Copy to All Open Days", glyph: "doc.on.doc", action: copyToAll)
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
         .help("Copy these hours to all open days")
@@ -416,7 +416,7 @@ private struct WeekdayRow: View {
       Spacer(minLength: 8)
       if day.enabled {
         if day.endMin <= day.startMin {
-          Image(systemName: "exclamationmark.circle")
+          Glyph("exclamationmark.circle", size: 13)
             .foregroundStyle(.red)
             .help("Ends before it starts, so this day is left closed")
         }

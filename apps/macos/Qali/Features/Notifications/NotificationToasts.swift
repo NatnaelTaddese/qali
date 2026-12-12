@@ -44,8 +44,7 @@ private struct NotificationToast: View {
 
   var body: some View {
     HStack(alignment: .center, spacing: 12) {
-      Image(systemName: isBooking ? "person.crop.circle.badge.plus" : "alarm.fill")
-        .font(.system(size: 13, weight: .semibold))
+      Glyph(isBooking ? "person.crop.circle.badge.plus" : "alarm.fill", size: 13)
         .foregroundStyle(.white)
         .frame(width: 30, height: 30)
         .background((isBooking ? Color.green : Color.orange).gradient, in: .circle)
@@ -80,8 +79,7 @@ private struct NotificationToast: View {
     .overlay(alignment: .topLeading) {
       if hovering {
         Button(action: dismiss) {
-          Image(systemName: "xmark")
-            .font(.system(size: 8, weight: .bold))
+          Glyph("xmark", size: 8)
             .foregroundStyle(Palette.foreground)
             .frame(width: 18, height: 18)
             .contentShape(.circle)

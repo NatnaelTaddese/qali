@@ -126,8 +126,7 @@ private struct CardAction: View {
   var body: some View {
     Button(action: action) {
       VStack(spacing: 4) {
-        Image(systemName: symbol)
-          .font(.system(size: 15, weight: .medium))
+        Glyph(symbol, size: 15)
         Text(label)
           .font(.sans(TextSize.xs, .medium))
       }
@@ -151,8 +150,7 @@ private struct CardRow<Content: View>: View {
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 10) {
-      Image(systemName: symbol)
-        .font(.system(size: 11, weight: .medium))
+      Glyph(symbol, size: 11)
         .foregroundStyle(Palette.mutedForeground)
         .frame(width: 14)
       VStack(alignment: .leading, spacing: 2) { content }

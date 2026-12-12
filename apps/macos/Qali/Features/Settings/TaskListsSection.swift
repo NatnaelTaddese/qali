@@ -35,7 +35,7 @@ struct TaskListsSection: View {
         Button {
           adding = true
         } label: {
-          Label("New List", systemImage: "plus")
+          Label("New List", glyph: "plus")
         }
         .buttonStyle(.borderless)
       }
@@ -149,7 +149,7 @@ private struct TaskListRow: View {
       Spacer(minLength: 8)
 
       if !editing && list.canRename {
-        Button("Rename", systemImage: "pencil", action: startEditing)
+        Button("Rename", glyph: "pencil", action: startEditing)
           .labelStyle(.iconOnly)
           .buttonStyle(.borderless)
           .foregroundStyle(.secondary)
@@ -170,7 +170,7 @@ private struct TaskListRow: View {
               Task { try? await tasks.updateList(list, color: color) }
             } label: {
               Text(color == "neutral" ? "Grey" : "Colour \(color)")
-              if color == list.color { Image(systemName: "checkmark") }
+              if color == list.color { Image(glyph: "checkmark") }
             }
           }
         }
@@ -194,8 +194,7 @@ private struct TaskListRow: View {
     } else if let provider = list.provider {
       HStack(spacing: 6) {
         if !list.writable {
-          Image(systemName: "lock")
-            .font(.system(size: 11, weight: .semibold))
+          Glyph("lock", size: 11)
             .foregroundStyle(.secondary)
         }
         if TaskAppMark.logo(provider) != nil {
@@ -351,8 +350,7 @@ struct ListColorSwatches: View {
             .frame(width: 18, height: 18)
             .overlay {
               if color == selected {
-                Image(systemName: "checkmark")
-                  .font(.system(size: 9, weight: .bold))
+                Glyph("checkmark", size: 9)
                   .foregroundStyle(.white)
               }
             }

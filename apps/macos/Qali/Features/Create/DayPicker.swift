@@ -120,8 +120,7 @@ private struct MonthStep: View {
 
   var body: some View {
     Button(action: action) {
-      Image(systemName: symbol)
-        .font(.system(size: 11, weight: .semibold))
+      Glyph(symbol, size: 11)
         .foregroundStyle(hovering ? Palette.foreground : Palette.mutedForeground)
         .frame(width: 24, height: 24)
         .background(Palette.foreground.opacity(hovering ? 0.08 : 0), in: .rect(cornerRadius: 6))

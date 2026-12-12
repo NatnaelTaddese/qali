@@ -159,7 +159,7 @@ doc = f'''<!doctype html>
 <style>
 body{{margin:0}}
 h1,h2,p{{margin:0}}
-.board{{--cell:#181818;--sw:2.4}}
+.board{{--cell:#181818;--sw:2}}
 .l,.r,.k,.gk,.fs{{stroke-width:var(--sw);stroke-linecap:round;stroke-linejoin:round}}
 .l{{fill:none;stroke:currentColor}}.r{{fill:none;stroke:#EF373D}}.k{{fill:none;stroke:var(--cell)}}.gk{{fill:none;stroke:#14301d}}
 .fs{{fill:currentColor;stroke:currentColor}}.kf{{fill:var(--cell)}}
@@ -178,7 +178,7 @@ section{{display:flex;flex-direction:column;gap:14px}}
 .strip svg{{width:20px;height:20px}}
 .strip.dk{{background:#161616;color:#9c9c9c;border:1px solid rgba(255,255,255,.06);--cell:#161616}}
 .strip.lt{{background:#fff;color:#5f5f5f;border:1px solid rgba(0,0,0,.06);--cell:#fff}}
-.strip.sm svg{{width:15px;height:15px}}.strip.sm{{--sw:3.2}}
+.strip.sm svg{{width:15px;height:15px}}
 .cap{{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#8c8c8c}}
 .wt{{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;color:#9c9c9c}}
 .wt svg{{width:20px;height:20px;zoom:3;color:#bdbdbd}}
@@ -202,7 +202,7 @@ section{{display:flex;flex-direction:column;gap:14px}}
 </div>
 
 <div style="display: flex; flex-wrap: wrap; gap: 10px">
-<span class="chip"><b>Inactive stroke 2pt</b> at display size (2.4 on the 24 grid at 20pt)</span>
+<span class="chip"><b>Stroke 2 on the 24 grid</b>, scaling with size: 1.7pt at 20pt, 1.3pt in a 13pt row</span>
 <span class="chip">Round caps and joins</span>
 <span class="chip">Corners 3.5 to 5.5 on the 24 grid</span>
 <span class="chip">Active: solid, details knocked out</span>
@@ -212,7 +212,7 @@ section{{display:flex;flex-direction:column;gap:14px}}
 {chr(10).join(sections)}
 
 <section>
-<div class="sh"><h2>At size</h2><p>20pt, then 15pt rows with the stroke kept at 2pt (3.2 on the grid)</p></div>
+<div class="sh"><h2>At size</h2><p>20pt, then 15pt rows; the stroke scales with the glyph</p></div>
 <div class="strip dk">{"".join(strip)}</div>
 <div class="strip lt">{"".join(strip)}</div>
 <div class="strip lt sm">{"".join(strip)}</div>

@@ -7,8 +7,8 @@ import SwiftUI
 /// sites keep their names; `".fill"` names pick a glyph's solid version.
 /// A name the catalog doesn't know falls back to the SF Symbol.
 ///
-/// Outlines keep a 2pt stroke on screen whatever size they're drawn at
-/// (scaled down below 13pt so small glyphs don't clog).
+/// Outlines draw a stroke of 2 on the 24pt grid, so it scales with the
+/// glyph (see `GlyphCatalog.stroke`).
 enum GlyphCatalog {
   /// What a name draws: the art, and whether it's the solid version.
   nonisolated static func resolve(_ name: String) -> (art: GlyphArt, solid: Bool)? {
@@ -31,11 +31,11 @@ enum GlyphCatalog {
   ]
 
   /// The on-screen stroke, in points, for a glyph drawn at `side` points.
+  /// 2 on the 24pt grid, so it scales with the glyph like a symbol's weight:
+  /// about 1.3pt in a 13pt row, 1.7pt at 20pt. (The dock's own glyphs draw
+  /// heavier, 2.6, to hold up over the glass.)
   nonisolated static func stroke(side: CGFloat) -> CGFloat {
-    let full: CGFloat = 2
-    // The 2pt stroke reads right from 16pt glyphs up; smaller ones thin out
-    // in proportion so the detail stays open.
-    return side >= 16 ? full : full * side / 16
+    side * 2 / 24
   }
 }
 

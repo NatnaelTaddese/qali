@@ -31,9 +31,8 @@ struct GlyphTests {
     }
   }
 
-  @Test func strokeStaysTwoPointsUntilSmall() {
-    #expect(GlyphCatalog.stroke(side: 20) == 2)
-    #expect(GlyphCatalog.stroke(side: 16) == 2)
-    #expect(GlyphCatalog.stroke(side: 12) == 1.5)
+  @Test func strokeScalesWithTheGlyph() {
+    #expect(GlyphCatalog.stroke(side: 24) == 2)
+    #expect(GlyphCatalog.stroke(side: 12) == 1)
   }
 }

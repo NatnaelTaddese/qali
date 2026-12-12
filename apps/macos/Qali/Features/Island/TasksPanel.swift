@@ -316,7 +316,8 @@ struct TasksPanel: View {
       // the rows either side of the gap make room for it.
       .frame(height: lifted ? 0 : TaskRow.height)
       .opacity(lifted ? 0 : 1)
-      .clipped()
+      // Clipped only while folded, so a tick's confetti can fly past the row.
+      .clipShape(.rect.inset(by: lifted ? 0 : -48))
       .padding(.top, gap != nil && gap == position ? TaskRow.height : 0)
       .padding(.bottom, gap != nil && gap == others.count && position == others.count - 1 ? TaskRow.height : 0)
       .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { layout.rows[task.id] = $0 }
@@ -959,7 +960,7 @@ struct TaskRow: View {
 
   var body: some View {
     HStack(spacing: 10) {
-      TaskTick(done: task.isDone, tint: Palette.event(list?.colorKey ?? .neutral), action: toggle)
+      TaskTick(done: task.isDone, tint: Palette.event(list?.colorKey ?? .neutral), selected: selected, action: toggle)
       Button(action: open) {
         HStack(spacing: 8) {
           Text(task.title)
@@ -1010,7 +1011,8 @@ struct TaskRow: View {
 }
 
 /// A task's round tick in its list's colour: a ring while open, filled with
-/// a check once done. Hovering an open one previews the check.
+/// a check once done. Hovering an open one previews the check. Ticking one
+/// done pops it, throws a little confetti and taps the trackpad.
 struct TaskTick: View {
   let done: Bool
   let tint: Color
@@ -1018,12 +1020,22 @@ struct TaskTick: View {
   var disabled = false
   /// Room around the ring that still takes the click.
   var inset: CGFloat = 4
+  /// The keyboard's row: a tick done from the keyboard celebrates too.
+  var selected = false
   let action: () -> Void
 
   @State private var hovering = false
+  /// Set by a click on an open tick, until the task turns done.
+  @State private var clicked = false
+  @State private var burst: (start: Date, seed: UInt64)?
+  @State private var pop: CGFloat = 1
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    Button(action: action) {
+    Button {
+      clicked = !done
+      action()
+    } label: {
       ZStack {
         Circle()
           .strokeBorder(tint, lineWidth: 1.5)
@@ -1034,13 +1046,44 @@ struct TaskTick: View {
         }
       }
       .frame(width: size, height: size)
+      .scaleEffect(pop)
       .padding(inset)
       .contentShape(.circle)
     }
     .buttonStyle(.plain)
+    .overlay {
+      if let burst {
+        ConfettiBurst(start: burst.start, seed: burst.seed, tint: tint, reach: max(18, size * 1.6))
+      }
+    }
     .disabled(disabled)
     .onHover { hovering = $0 && !disabled }
+    // Only a tick done here (a click, or the keyboard on its row)
+    // celebrates, not one that turns done in a sync.
+    .onChange(of: done) { was, now in
+      defer { clicked = false }
+      guard now, !was, clicked || selected else { return }
+      celebrate()
+    }
+    #if DEBUG
+      .onAppear {
+        if done, TaskConfetti.frozen != nil { burst = (.now, UInt64(abs(size.hashValue))) }
+      }
+    #endif
     .accessibilityLabel(done ? "Mark as not done" : "Mark as done")
     .help(done ? "Mark as not done" : "Mark as done")
+  }
+
+  private func celebrate() {
+    TaskConfetti.tap()
+    guard !reduceMotion else { return }
+    let started = Date.now
+    burst = (started, UInt64.random(in: 1...UInt64.max))
+    pop = 0.8
+    withAnimation(.spring(response: 0.3, dampingFraction: 0.45)) { pop = 1 }
+    Task {
+      try? await Task.sleep(for: .seconds(TaskConfetti.duration))
+      if burst?.start == started { burst = nil }
+    }
   }
 }

@@ -16,8 +16,26 @@ nonisolated final class CookieJar: @unchecked Sendable {
 
   private let account: String
   private let lock = NSLock()
-  private var entries: [String: Entry]
+  /// What's stored, once read from the Keychain.
+  private var loaded: [String: Entry]?
 
+  /// The cookies, read from the Keychain the first time they're needed.
+  /// Only touch it while holding `lock`.
+  private var entries: [String: Entry] {
+    get {
+      if let loaded { return loaded }
+      let read = Self.read(account)
+      loaded = read
+      return read
+    }
+    set { loaded = newValue }
+  }
+
+  /// Creating a jar doesn't wait on the Keychain: the app makes one as it
+  /// launches, and a read can take seconds (longer still behind an access
+  /// prompt), which froze the app before its window opened. The read starts
+  /// in the background instead, and anything asking for a cookie before it
+  /// finishes waits on the lock. Every caller is off the main thread.
   init(account: String = "better-auth-cookies") {
     self.account = account
     #if DEBUG
@@ -25,17 +43,20 @@ nonisolated final class CookieJar: @unchecked Sendable {
       // Keychain alone: an ad-hoc rebuild reading it would put a password
       // prompt on screen, and a launch hidden for a capture would sit behind it.
       if UserDefaults.standard.string(forKey: "QaliScene") != nil {
-        entries = [:]
+        loaded = [:]
         return
       }
     #endif
-    if let data = Keychain.read(account),
-      let decoded = try? JSONDecoder().decode([String: Entry].self, from: data)
-    {
-      entries = decoded
-    } else {
-      entries = [:]
+    DispatchQueue.global(qos: .userInitiated).async { [self] in
+      lock.withLock { _ = entries }
     }
+  }
+
+  private static func read(_ account: String) -> [String: Entry] {
+    guard let data = Keychain.read(account),
+      let decoded = try? JSONDecoder().decode([String: Entry].self, from: data)
+    else { return [:] }
+    return decoded
   }
 
   /// The `Cookie` request header value, or nil when nothing is stored.

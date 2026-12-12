@@ -17,6 +17,8 @@ struct TaskDetailPanel: View {
   @State private var notes = ""
   @State private var newSubtask = ""
   @State private var addingSubtask = false
+  /// The list field's "New List…" popover is open.
+  @State private var makingList = false
   @FocusState private var focus: Field?
 
   fileprivate enum Field { case title, notes, subtask }
@@ -170,6 +172,8 @@ struct TaskDetailPanel: View {
         }
         .disabled(option.id == list.id)
       }
+      Divider()
+      Button("New List…") { makingList = true }
     } label: {
       HStack(spacing: 6) {
         Circle().fill(Palette.event(list.colorKey)).frame(width: 7, height: 7)
@@ -192,6 +196,23 @@ struct TaskDetailPanel: View {
       }
     }
     .fieldMenu(editable: editable)
+    #if DEBUG
+      // `-QaliTaskNewList YES` opens the New List popover.
+      .task {
+        guard UserDefaults.standard.bool(forKey: "QaliTaskNewList") else { return }
+        try? await Task.sleep(for: .seconds(1))
+        makingList = true
+      }
+    #endif
+    .popover(isPresented: $makingList, arrowEdge: .top) {
+      NewListPopover(color: tasks.nextListColor()) { name, color in
+        let id = try await tasks.createList(name: name, color: color)
+        tasks.update(task.id, TaskEdit(listId: id), zone: zone)
+        makingList = false
+      } cancel: {
+        makingList = false
+      }
+    }
   }
 
   private func repeatMenu(_ task: TaskItem, editable: Bool) -> some View {
@@ -552,6 +573,70 @@ private struct TaskDueRow: View {
       hour = min(max(hour, calendar.component(.hour, from: .now) + 1), 23)
     }
     return (calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day) ?? day).ms
+  }
+}
+
+/// A new list for the task, made in qali: a name and a colour, then Add
+/// moves the task into it.
+private struct NewListPopover: View {
+  @State var color: String
+  let create: (String, String) async throws -> Void
+  let cancel: () -> Void
+
+  @State private var name = ""
+  @State private var busy = false
+  @State private var failure: String?
+  @FocusState private var focused: Bool
+
+  private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Text("New list")
+        .font(.sans(TextSize.sm, .semibold))
+      HStack(spacing: 8) {
+        Circle()
+          .fill(Palette.event(TaskList.colorKey(color)))
+          .frame(width: 10, height: 10)
+        TextField("Name", text: $name)
+          .textFieldStyle(.roundedBorder)
+          .focused($focused)
+          .onSubmit(submit)
+          .disabled(busy)
+      }
+      ListColorSwatches(selected: color) { color = $0 }
+      if let failure {
+        Text(failure)
+          .font(.sans(TextSize.xs))
+          .foregroundStyle(Palette.destructive)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      HStack {
+        Spacer()
+        Button("Cancel", action: cancel)
+        Button(busy ? "Adding…" : "Add", action: submit)
+          .keyboardShortcut(.defaultAction)
+          .disabled(trimmed.isEmpty || busy)
+      }
+    }
+    .padding(14)
+    .frame(width: 264)
+    .onAppear { focused = true }
+  }
+
+  private func submit() {
+    guard !trimmed.isEmpty, !busy else { return }
+    busy = true
+    failure = nil
+    let name = String(trimmed.prefix(TaskList.maxNameLength))
+    Task {
+      do {
+        try await create(name, color)
+      } catch {
+        failure = TasksData.failure("make the list", error)
+        busy = false
+      }
+    }
   }
 }
 

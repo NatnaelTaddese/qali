@@ -63,7 +63,7 @@ extension SettingsPane {
        "Download and install updates automatically", "Version"]
     case .accounts: ["Google account", "Another account", "Calendar access", "Contacts access", "Sync", "Disconnect", "Delete account"]
     case .calendars: ["Show or hide calendars", "Rename calendars"]
-    case .tasks: ["Todoist", "Sync", "Disconnect"]
+    case .tasks: ["Lists", "New List", "Rename lists", "List colours", "Todoist", "Sync", "Disconnect"]
     case .dateTime:
       ["Time zone", "Offer to switch when you travel", "Week starts on", "Time format", "Other time zones",
        "Show times under the pointer"]
@@ -98,7 +98,10 @@ extension SettingsPane {
       ["colour": nil, "color": nil, "visible": "Show or hide calendars", "name": "Rename calendars"]
     case .tasks:
       ["to-do": nil, "todo": nil, "reminders": nil, "connect": "Todoist", "import": "Todoist",
-       "projects": "Todoist", "unlink": "Disconnect", "remove": "Disconnect"]
+       "projects": "Todoist", "unlink": "Disconnect", "remove": "Disconnect",
+       "inbox": "Lists", "category": "Lists", "categories": "Lists", "folder": "Lists", "reorder": "Lists",
+       "add list": "New List", "create list": "New List", "rename": "Rename lists",
+       "colour": "List colours", "color": "List colours", "delete list": "Lists"]
     case .dateTime:
       ["timezone": "Time zone", "clock": "Time format", "24-hour": "Time format", "12-hour": "Time format",
        "am": "Time format", "pm": "Time format", "monday": "Week starts on", "sunday": "Week starts on",

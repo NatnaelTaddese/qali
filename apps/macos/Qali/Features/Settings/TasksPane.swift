@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The to-do apps qali syncs tasks with: each connected account with its
-/// sync state, and a Connect row for each app not connected yet.
+/// Your task lists, then the to-do apps qali syncs tasks with: each
+/// connected account with its sync state, and a Connect row for each app
+/// not connected yet.
 struct TasksPane: View {
   let tasks: TasksData
   @Environment(AppModel.self) private var model
@@ -9,6 +10,9 @@ struct TasksPane: View {
 
   var body: some View {
     Form {
+      if !tasks.unavailable {
+        TaskListsSection(tasks: tasks, error: $error)
+      }
       if let connections = tasks.connections, let providers = tasks.providers {
         ForEach(connections) { connection in
           TaskConnectionSection(tasks: tasks, connection: connection, error: $error)

@@ -103,6 +103,29 @@ import Testing
     #expect(result.title == "Plumber #42")
   }
 
+  @Test func offersAnUnknownHashAsANewList() {
+    let result = TaskQuickAdd.parse(
+      "Fix the sink #side-project #42", now: now, zone: zone, lists: ["Work"], offersNewList: true
+    )
+    #expect(result.listName == nil)
+    #expect(result.newListName == "Side project")
+    #expect(result.title == "Fix the sink #42")
+    #expect(result.tokens == [.newList("Side project")])
+  }
+
+  @Test func aKnownListWinsOverANewOne() {
+    let result = TaskQuickAdd.parse("Report #work #later", now: now, zone: zone, lists: ["Work"], offersNewList: true)
+    #expect(result.listName == "Work")
+    #expect(result.newListName == nil)
+    #expect(result.title == "Report #later")
+  }
+
+  @Test func newListsAreOnlyOfferedWhenAsked() {
+    let result = parse("Plumber #home")
+    #expect(result.newListName == nil)
+    #expect(result.title == "Plumber #home")
+  }
+
   @Test func collectsEveryTag() {
     let result = parse("Book flights @trip @Family @trip")
     #expect(result.tags == ["trip", "family"])

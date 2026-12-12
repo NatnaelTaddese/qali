@@ -20,7 +20,7 @@ struct TaskDetailPanel: View {
   @State private var pickingDate = false
   @FocusState private var focus: Field?
 
-  private enum Field { case title, notes, subtask }
+  fileprivate enum Field { case title, notes, subtask }
 
   init(taskId: String, island: Island, data: CalendarData, navigation: CalendarNavigation) {
     self.taskId = taskId
@@ -148,13 +148,7 @@ struct TaskDetailPanel: View {
       }
 
       if task.parentTaskId == nil || caps.subtasks == "native" {
-        Divider().overlay(Palette.border)
-        TextField("Notes", text: $notes, axis: .vertical)
-          .textFieldStyle(.plain)
-          .font(.sans(TextSize.sm))
-          .lineLimit(1...8)
-          .focused($focus, equals: .notes)
-          .disabled(!editable)
+        NotesWell(text: $notes, editable: editable, focus: $focus, field: .notes)
       }
 
       TaskFooter(task: task, list: list, island: island, tasks: tasks)
@@ -322,15 +316,16 @@ struct TaskDetailPanel: View {
   private func subtasks(_ current: TaskDetail, tint: Color, editable: Bool) -> some View {
     let done = current.subtasks.count(where: \.isDone)
     return VStack(alignment: .leading, spacing: 0) {
-      Divider().overlay(Palette.border).padding(.bottom, 8)
       Text(current.subtasks.isEmpty ? "SUBTASKS" : "SUBTASKS · \(done) OF \(current.subtasks.count)")
         .font(.sans(10.5, .medium))
         .kerning(0.5)
         .foregroundStyle(Palette.mutedForeground)
+        .padding(.top, 6)
         .padding(.bottom, 4)
       ForEach(current.subtasks) { sub in
         HStack(spacing: 6) {
-          TaskTick(done: sub.isDone, tint: Palette.mutedForeground, size: 14, disabled: false) {
+          // In the list's colour, as the task's own tick is.
+          TaskTick(done: sub.isDone, tint: tint, size: 14) {
             tasks.setDone(sub, !sub.isDone, zone: zone, use24h: navigation.use24h)
           }
           Button {
@@ -505,6 +500,39 @@ private struct DuePicker: View {
   }
 }
 
+/// The task's notes in a soft well, set apart by its fill rather than a
+/// rule; it deepens while you write in it.
+private struct NotesWell: View {
+  @Binding var text: String
+  let editable: Bool
+  var focus: FocusState<TaskDetailPanel.Field?>.Binding
+  let field: TaskDetailPanel.Field
+  @State private var hovering = false
+
+  private var writing: Bool { focus.wrappedValue == field }
+
+  var body: some View {
+    TextField(editable ? "Add notes" : "No notes", text: $text, axis: .vertical)
+      .textFieldStyle(.plain)
+      .font(.sans(TextSize.sm))
+      .lineLimit(2...8)
+      .focused(focus, equals: field)
+      .disabled(!editable)
+      .padding(.horizontal, 10)
+      .padding(.vertical, 8)
+      .background(
+        Palette.foreground.opacity(writing ? 0.075 : hovering && editable ? 0.06 : 0.04),
+        in: .rect(cornerRadius: 10, style: .continuous)
+      )
+      .contentShape(.rect)
+      .onTapGesture { if editable { focus.wrappedValue = field } }
+      .onHover { hovering = $0 }
+      .animation(.easeOut(duration: 0.12), value: writing)
+      .animation(.easeOut(duration: 0.12), value: hovering)
+      .padding(.top, 2)
+  }
+}
+
 /// Where the task lives and syncs, and Delete (pressed twice).
 private struct TaskFooter: View {
   let task: TaskItem
@@ -528,23 +556,36 @@ private struct TaskFooter: View {
         Button {
           if armed { remove() } else { arm() }
         } label: {
+          // A quiet bin at rest, red on hover; the first press opens it
+          // into a solid "Delete?" that the second press confirms.
           HStack(spacing: 5) {
             if busy {
               ProgressView().controlSize(.mini)
             } else {
               Image(systemName: "trash").font(.system(size: 11, weight: .semibold))
             }
-            Text(busy ? "Deleting…" : armed ? "Delete?" : "Delete").font(.sans(TextSize.sm, .medium))
+            if armed || busy {
+              Text(busy ? "Deleting…" : "Delete?")
+                .font(.sans(TextSize.sm, .medium))
+                .fixedSize()
+                .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .trailing)))
+            }
           }
-          .foregroundStyle(armed ? .white : Palette.destructive)
-          .padding(.horizontal, 11)
-          .frame(height: 28)
-          .background(Capsule().fill(armed ? Palette.destructive : Palette.destructive.opacity(hovering ? 0.16 : 0.1)))
+          .foregroundStyle(armed || busy ? .white : hovering ? Palette.destructive : Palette.mutedForeground)
+          .padding(.horizontal, armed || busy ? 11 : 0)
+          .frame(minWidth: 28, minHeight: 28)
+          .background(
+            Capsule().fill(
+              armed || busy ? Palette.destructive : hovering ? Palette.destructive.opacity(0.12) : .clear
+            )
+          )
           .contentShape(.capsule)
         }
         .buttonStyle(.plain)
         .disabled(busy)
         .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .accessibilityLabel(armed ? "Confirm delete" : "Delete task")
         .help(list.provider == nil ? "Move to the Trash" : "Delete here and in \(list.providerName ?? "the app")")
       }
     }

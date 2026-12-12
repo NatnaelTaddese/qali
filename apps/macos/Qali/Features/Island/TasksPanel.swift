@@ -15,6 +15,15 @@ struct TasksPanel: View {
   @State private var text = ""
   @State private var adding = false
   @FocusState private var focused: Bool
+  /// The keyboard is in the list (↑ from the add line): arrows move
+  /// `selected`, Space ticks, Return opens, ⌫ twice deletes.
+  @FocusState private var listFocused: Bool
+  @State private var selected: String?
+  /// The row a first ⌫ asked about: a second one deletes it.
+  @State private var armed: String?
+  /// Ticked a moment ago: held where they were, so the tick is seen,
+  /// before they sink to the foot of their section.
+  @State private var holding: Set<String> = []
   /// Where the rows and section titles are now, in `Self.space`.
   @State private var layout = PanelLayout()
   /// The layout as a drag came in, with the dragged row taken out: drops are
@@ -65,6 +74,7 @@ struct TasksPanel: View {
     )
     let sections = tasks.sections(now: now, zone: zone)
     let shown = panelSections(sections, now: now)
+    let order = shown.filter { !$0.rows.isEmpty || $0.keepTitle }.flatMap(\.rows).map(\.id)
     VStack(alignment: .leading, spacing: 10) {
       header(now)
       if tasks.unavailable {
@@ -72,7 +82,7 @@ struct TasksPanel: View {
       } else if tasks.isLoading {
         ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 12)
       } else {
-        TaskScroll(maxHeight: Self.maxListHeight) {
+        TaskScroll(maxHeight: Self.maxListHeight, reveal: listFocused ? selected : nil) {
           if shown.allSatisfy(\.rows.isEmpty) {
             note(
               tab == .today
@@ -95,6 +105,20 @@ struct TasksPanel: View {
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { layout.viewport = $0 }
         .animation(Self.reflow, value: gap)
+        .focusable()
+        .focused($listFocused)
+        .focusEffectDisabled()
+        .onKeyPress(phases: .down) { press in key(press, order: order) }
+        .onChange(of: listFocused) { _, inList in
+          if !inList { armed = nil }
+        }
+        .onChange(of: order) { old, new in
+          // A selected row that went (deleted, moved off the tab) hands the
+          // selection to the row that took its place.
+          guard let id = selected, !new.contains(id) else { return }
+          let index = old.firstIndex(of: id) ?? 0
+          selected = new.isEmpty ? nil : new[min(index, new.count - 1)]
+        }
       }
       // New tasks are written at the foot of the list, as in Reminders.
       QuickAddField(
@@ -102,7 +126,12 @@ struct TasksPanel: View {
         tokens: parsed.tokens,
         busy: adding,
         focused: $focused,
-        submit: { add(parsed) }
+        submit: { add(parsed) },
+        up: order.isEmpty ? nil : {
+          // Into the list from below: the last row, or the one picked before.
+          selected = selected.flatMap { order.contains($0) ? $0 : nil } ?? order.last
+          listFocused = true
+        }
       )
     }
     .foregroundStyle(Palette.foreground)
@@ -179,6 +208,16 @@ struct TasksPanel: View {
         try? await Task.sleep(for: .seconds(3))
         land(task, at: target(at: point, for: task, in: shown), in: shown)
       }
+      // `-QaliTaskSelect "<title>"` puts the keyboard on that row, as ↑
+      // would; with `-QaliTaskArm YES` a first ⌫ has been pressed on it.
+      .task {
+        guard let title = UserDefaults.standard.string(forKey: "QaliTaskSelect") else { return }
+        try? await Task.sleep(for: .milliseconds(800))
+        guard let task = tasks.rows.first(where: { $0.title == title }) else { return }
+        selected = task.id
+        listFocused = true
+        if UserDefaults.standard.bool(forKey: "QaliTaskArm") { armed = task.id }
+      }
       // `-QaliQuickAdd "<text>"` types into the quick-add line.
       .task {
         guard let typed = UserDefaults.standard.string(forKey: "QaliQuickAdd") else { return }
@@ -209,6 +248,19 @@ struct TasksPanel: View {
 
   /// What the tab shows, as sections a drop can land in.
   private func panelSections(_ sections: TasksData.Sections, now: Date) -> [PanelSection] {
+    unsorted(sections, now: now).map { section in
+      // Done rows settle at the foot of their section, in the order they
+      // had; one ticked a moment ago stays put until `holding` lets it go.
+      var section = section
+      let (open, done) = section.rows.reduce(into: ([TaskItem](), [TaskItem]())) { out, task in
+        if task.isDone && !holding.contains(task.id) { out.1.append(task) } else { out.0.append(task) }
+      }
+      section.rows = open + done
+      return section
+    }
+  }
+
+  private func unsorted(_ sections: TasksData.Sections, now: Date) -> [PanelSection] {
     switch tab {
     case .today:
       let today = zone.startOfDay(now)
@@ -247,14 +299,17 @@ struct TasksPanel: View {
     return ForEach(section.rows) { task in
       let lifted = task.id == dragId
       let position = others.firstIndex { $0.id == task.id }
+      let asking = armed == task.id
       TaskRow(
         task: task,
         list: tasks.list(id: task.listId),
-        detail: detail(task, overdue: section.overdue),
-        detailTint: section.overdue && !task.isDone ? Palette.event(.event1) : nil,
-        toggle: { tasks.setDone(task, !task.isDone, zone: zone, use24h: navigation.use24h) },
+        detail: asking ? "Press ⌫ again to delete" : detail(task, overdue: section.overdue),
+        detailTint: asking ? Palette.destructive : section.overdue && !task.isDone ? Palette.event(.event1) : nil,
+        selected: listFocused && selected == task.id,
+        toggle: { tick(task) },
         open: { island.open(.task(task.id)) }
       )
+      .id(task.id)
       .taskDraggable(task, tasks: tasks)
       // The dragged row folds away (kept, so the drag it started lives on);
       // the rows either side of the gap make room for it.
@@ -264,6 +319,87 @@ struct TasksPanel: View {
       .padding(.top, gap != nil && gap == position ? TaskRow.height : 0)
       .padding(.bottom, gap != nil && gap == others.count && position == others.count - 1 ? TaskRow.height : 0)
       .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { layout.rows[task.id] = $0 }
+    }
+  }
+
+  // MARK: Ticking and keys
+
+  /// Ticks a task off (or back on). A ticked row holds still for a moment,
+  /// then sinks below the open ones; an unticked one rises straight away.
+  private func tick(_ task: TaskItem) {
+    let done = !task.isDone
+    guard done else {
+      withAnimation(Self.reflow) { tasks.setDone(task, false, zone: zone, use24h: navigation.use24h) }
+      return
+    }
+    holding.insert(task.id)
+    tasks.setDone(task, true, zone: zone, use24h: navigation.use24h)
+    Task {
+      try? await Task.sleep(for: .seconds(1.1))
+      withAnimation(Self.reflow) { _ = holding.remove(task.id) }
+    }
+  }
+
+  /// The list's keys, as a native list has them. Typing anything else goes
+  /// back to the add line, so a new task can be started from anywhere.
+  private func key(_ press: KeyPress, order: [String]) -> KeyPress.Result {
+    let index = selected.flatMap { order.firstIndex(of: $0) }
+    let task = selected.flatMap { tasks.task(id: $0) }
+    if press.key != .delete && press.key != .deleteForward { armed = nil }
+    switch press.key {
+    case .upArrow:
+      guard !order.isEmpty else { return .handled }
+      selected = order[max((index ?? order.count) - 1, 0)]
+      return .handled
+    case .downArrow:
+      // Past the last row is the add line.
+      if let index, index + 1 < order.count {
+        selected = order[index + 1]
+      } else {
+        focused = true
+      }
+      return .handled
+    case .space:
+      if let task { tick(task) }
+      return .handled
+    case .return:
+      if let task { island.open(.task(task.id)) }
+      return .handled
+    case .delete, .deleteForward:
+      guard let task, tasks.list(id: task.listId)?.writable == true else { return .handled }
+      if armed == task.id { remove(task) } else { arm(task.id) }
+      return .handled
+    default:
+      // Plain typing (no ⌘ or ⌃): carry on in the add line.
+      guard press.modifiers.isDisjoint(with: [.command, .control]),
+        !press.characters.isEmpty,
+        // Not a control character, nor a function key's private-use one.
+        press.characters.unicodeScalars.allSatisfy({
+          !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value)
+        })
+      else { return .ignored }
+      text += press.characters
+      focused = true
+      return .handled
+    }
+  }
+
+  private func arm(_ id: String) {
+    armed = id
+    Task {
+      try? await Task.sleep(for: .seconds(3))
+      if armed == id { armed = nil }
+    }
+  }
+
+  private func remove(_ task: TaskItem) {
+    armed = nil
+    Task {
+      do {
+        try await tasks.trash(task.id)
+      } catch {
+        data.announce(TasksData.failure("delete the task", error))
+      }
     }
   }
 
@@ -367,7 +503,8 @@ struct TasksPanel: View {
     guard let section = open.last(where: { frames.titles[$0.id]!.minY <= point.y }) ?? open.first,
       accepts(section, task)
     else { return nil }
-    let others = section.rows.filter { $0.id != task.id }
+    // Done rows sit at the foot and take no drops: only the open ones count.
+    let others = section.rows.filter { $0.id != task.id && !($0.isDone && !holding.contains($0.id)) }
     // Timed rows come first, by time: a timed task can only go at its time,
     // and an untimed one only among the untimed rows after them.
     let timed = others.filter { !$0.isUntimed }
@@ -474,6 +611,8 @@ struct QuickAddField: View {
   var busy = false
   var focused: FocusState<Bool>.Binding
   let submit: () -> Void
+  /// ↑ in the line: into the list above it.
+  var up: (() -> Void)?
 
   @State private var hovering = false
 
@@ -483,8 +622,6 @@ struct QuickAddField: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Divider()
-        .padding(.bottom, 6)
       HStack(spacing: 10) {
         ZStack {
           if busy {
@@ -512,6 +649,11 @@ struct QuickAddField: View {
           .font(.sans(TextSize.sm))
           .focused(focused)
           .onSubmit(submit)
+          .onKeyPress(.upArrow) {
+            guard let up else { return .ignored }
+            up()
+            return .handled
+          }
           .help("Type a date, time, #list, @tag or ! for high priority: “call Sam fri 3pm #work !”")
           .accessibilityLabel("New task")
       }
@@ -535,12 +677,21 @@ struct QuickAddField: View {
         }
         // Under the title, as a row's details would be.
         .padding(.leading, 44)
-        .padding(.bottom, 4)
+        .padding(.bottom, 8)
         .transition(.opacity.combined(with: .offset(y: -3)))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Reads as " + tokens.map(\.label).joined(separator: ", "))
       }
     }
+    // A soft well, the shape of a row's hover fill, says "write here"
+    // without a rule across the panel; it deepens while you type in it.
+    .background(
+      Palette.foreground.opacity(focused.wrappedValue ? 0.075 : hovering ? 0.06 : 0.04),
+      in: .rect(cornerRadius: 10, style: .continuous)
+    )
+    .padding(.top, 2)
+    .animation(.easeOut(duration: 0.12), value: focused.wrappedValue)
+    .animation(.easeOut(duration: 0.12), value: hovering)
     .animation(.snappy(duration: 0.18), value: drafting)
     .animation(.snappy(duration: 0.18), value: busy)
     .animation(.easeOut(duration: 0.15), value: tokens.isEmpty)
@@ -633,7 +784,7 @@ private struct PanelSection: Identifiable {
   let title: String
   let count: Int?
   var tint: Color = Palette.mutedForeground
-  let rows: [TaskItem]
+  var rows: [TaskItem]
   /// The day a task dropped here is due; nil for Overdue and the Inbox.
   let day: Date?
   var overdue = false
@@ -758,14 +909,22 @@ private struct SectionTitle: View {
 /// A list of rows that grows the card until `maxHeight`, then scrolls.
 struct TaskScroll<Content: View>: View {
   let maxHeight: CGFloat
+  /// A row (by its `.id`) to keep in view: the keyboard's selection.
+  var reveal: String?
   @ViewBuilder var content: Content
   @State private var height: CGFloat = 0
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 0) { content }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+    ScrollViewReader { proxy in
+      ScrollView {
+        VStack(alignment: .leading, spacing: 0) { content }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+      }
+      .onChange(of: reveal) { _, id in
+        guard let id else { return }
+        withAnimation(.snappy(duration: 0.2)) { proxy.scrollTo(id) }
+      }
     }
     .scrollIndicators(.automatic)
     .frame(height: min(height, maxHeight))
@@ -782,6 +941,8 @@ struct TaskRow: View {
   let list: TaskList?
   let detail: String
   var detailTint: Color?
+  /// The keyboard's row in the list.
+  var selected = false
   let toggle: () -> Void
   let open: () -> Void
 
@@ -829,10 +990,14 @@ struct TaskRow: View {
     }
     .padding(.horizontal, 10)
     .frame(height: Self.height)
-    .background(Palette.foreground.opacity(hovering ? 0.07 : 0), in: .rect(cornerRadius: 10, style: .continuous))
+    .background(
+      Palette.foreground.opacity(selected ? 0.11 : hovering ? 0.07 : 0),
+      in: .rect(cornerRadius: 10, style: .continuous)
+    )
     .padding(.horizontal, 8)
     .onHover { hovering = $0 }
     .animation(.easeOut(duration: 0.12), value: hovering)
+    .animation(.easeOut(duration: 0.08), value: selected)
     .animation(.easeOut(duration: 0.18), value: task.isDone)
   }
 }

@@ -48,6 +48,8 @@ final class CalendarNavigation {
   /// Which zoom `zooming` belongs to, so an older one finishing late
   /// doesn't clear a newer one's.
   @ObservationIgnored var zoomToken = 0
+  /// A zoom out to the month, waiting for the month grid to be built.
+  @ObservationIgnored var pendingZoom: (() -> Void)?
 
   /// The month grid's own glide, while it is on screen: moves its top row
   /// that many weeks on from where it is heading, and says how many weeks

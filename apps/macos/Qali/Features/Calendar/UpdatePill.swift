@@ -53,11 +53,11 @@ struct UpdatePill: View {
     case .downloading(let progress?):
       ProgressView(value: progress).progressViewStyle(.circular).controlSize(.small)
     case .upToDate, .ready:
-      Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.meet)
+      Glyph("checkmark.circle.fill", size: 14)
     case .available:
-      Image(systemName: "arrow.down.circle.fill")
+      Glyph("arrow.down.circle.fill", size: 14)
     case .failed:
-      Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+      Glyph("exclamationmark.triangle.fill", size: 14).foregroundStyle(.orange)
     case .idle:
       EmptyView()
     }
@@ -82,9 +82,8 @@ struct UpdatePill: View {
 
   private func dismissButton(help: String) -> some View {
     Button { updater.dismiss() } label: {
-      Label(help, systemImage: "xmark")
+      Label(help, glyph: "xmark", size: 10)
         .labelStyle(.iconOnly)
-        .imageScale(.small)
     }
     .help(help)
   }

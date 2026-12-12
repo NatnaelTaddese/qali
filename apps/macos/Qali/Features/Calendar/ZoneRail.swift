@@ -201,8 +201,7 @@ struct ZoneRailHeader: View {
         }
         .overlay {
           // Says the sliver opens, while the pointer is on it.
-          Image(systemName: "chevron.right")
-            .font(.system(size: 7, weight: .bold))
+          Glyph("chevron.right", size: 7)
             .foregroundStyle(Palette.foreground)
             .frame(width: 15, height: 15)
             .background(Circle().fill(Palette.foreground.opacity(0.14)))
@@ -616,8 +615,7 @@ struct ZoneColumn: View {
       // Where the zone's morning (sun, 6am) and evening (moon, 6pm) start,
       // at the column's leading edge, clear of the right-aligned labels.
       ForEach(column.daylightEdges, id: \.hours) { edge in
-        Image(systemName: edge.rises ? "sun.max.fill" : "moon.fill")
-          .font(.system(size: 9, weight: .semibold))
+        Glyph(edge.rises ? "sun.max.fill" : "moon.fill", size: 9)
           .foregroundStyle(edge.rises ? Palette.event(3) : Palette.mutedForeground)
           .frame(width: 12, height: 12)
           .offset(x: 4, y: edge.hours * hour - 6)
@@ -887,8 +885,7 @@ struct RailCollapseHandle: View {
   var body: some View {
     if !collapsed, collapsible, !ZoneRailPrefs.zones(raw).isEmpty {
       Button { ZoneRailEdits.setCollapsed(true, peek: peek) } label: {
-        Image(systemName: "chevron.left")
-          .font(.system(size: 7, weight: .bold))
+        Glyph("chevron.left", size: 7)
           .foregroundStyle(Palette.foreground)
           .frame(width: 16, height: 16)
           .background(Circle().fill(Palette.foreground.opacity(0.12)))

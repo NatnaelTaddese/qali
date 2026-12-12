@@ -77,10 +77,10 @@ private struct MonthPicker: View {
         Text(zone.format(month, "MMMM yyyy"))
           .font(.sans(TextSize.sm, .semibold))
         Spacer()
-        Button("Previous month", systemImage: "chevron.up") {
+        Button("Previous month", glyph: "chevron.up") {
           month = zone.addingMonths(-1, to: month)
         }
-        Button("Next month", systemImage: "chevron.down") {
+        Button("Next month", glyph: "chevron.down") {
           month = zone.addingMonths(1, to: month)
         }
       }

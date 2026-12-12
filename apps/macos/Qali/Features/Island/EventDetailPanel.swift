@@ -201,7 +201,7 @@ struct EventDetailPanel: View {
           }
           Text(event.busy == false ? "Free" : "Busy")
           if event.visibility == "private" {
-            Image(systemName: "lock").font(.system(size: 10, weight: .semibold)).help("Private")
+            Glyph("lock", size: 10).help("Private")
           }
         }
         .font(.sans(TextSize.xs))
@@ -295,8 +295,7 @@ private struct DetailRow<Content: View>: View {
 
   var body: some View {
     HStack(alignment: .top, spacing: 10) {
-      Image(systemName: symbol)
-        .font(.system(size: 12, weight: .medium))
+      Glyph(symbol, size: 12)
         .frame(width: 16, height: 17)
       content
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -313,8 +312,7 @@ private struct ZoneTimeRow: View {
 
   var body: some View {
     HStack(spacing: 6) {
-      Image(systemName: time.isDaytime ? "sun.max.fill" : "moon.fill")
-        .font(.system(size: 9, weight: .semibold))
+      Glyph(time.isDaytime ? "sun.max.fill" : "moon.fill", size: 9)
         .foregroundStyle(time.isDaytime ? Palette.event(3) : Palette.mutedForeground)
         .frame(width: 12, height: 17)
       Text(time.code)
@@ -361,7 +359,7 @@ private struct ConferenceRow: View {
         if isMeet {
           Image("GoogleMeet").resizable().scaledToFit()
         } else {
-          Image(systemName: "video").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.meet)
+          Glyph("video", size: 12).foregroundStyle(Palette.meet)
         }
       }
       .frame(width: 16, height: 16)
@@ -392,7 +390,7 @@ private struct JoinButton: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 5) {
-        Image(systemName: "video.fill").font(.system(size: 11, weight: .semibold))
+        Glyph("video.fill", size: 11)
         Text("Join").font(.sans(TextSize.sm, .semibold))
       }
       .foregroundStyle(.white)
@@ -516,8 +514,7 @@ private struct GuestSection: View {
             }
             HStack(spacing: 4) {
               Text(groups.map { "\($0.guests.count) \($0.group.label.lowercased())" }.joined(separator: ", "))
-              Image(systemName: "chevron.down")
-                .font(.system(size: 8, weight: .bold))
+              Glyph("chevron.down", size: 8)
                 .rotationEffect(.degrees(expanded ? 180 : 0))
             }
             .font(.sans(TextSize.xs))
@@ -564,8 +561,7 @@ private struct GuestRow: View {
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 4) {
           if guest.organizer == true {
-            Image(systemName: "crown.fill")
-              .font(.system(size: 9))
+            Glyph("crown.fill", size: 9)
               .foregroundStyle(.orange)
               .help("Organiser")
           }
@@ -716,8 +712,7 @@ private struct EditButton: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 5) {
-        Image(systemName: "pencil")
-          .font(.system(size: 11, weight: .semibold))
+        Glyph("pencil", size: 11)
         Text("Edit").font(.sans(TextSize.sm, .medium))
       }
       .foregroundStyle(Palette.foreground)
@@ -796,12 +791,11 @@ private struct DeleteControl: View {
       if busy {
         ProgressView().controlSize(.mini)
       } else {
-        Image(systemName: destructive ? "trash" : "calendar.badge.minus")
-          .font(.system(size: 11, weight: .semibold))
+        Glyph(destructive ? "trash" : "calendar.badge.minus", size: 11)
       }
       Text(text).font(.sans(TextSize.sm, .medium))
       if chevron {
-        Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).opacity(0.7)
+        Glyph("chevron.down", size: 8).opacity(0.7)
       }
     }
     .foregroundStyle(armed && destructive ? .white : tint)
@@ -852,8 +846,7 @@ private struct IconAction: View {
 
   var body: some View {
     Button(action: action) {
-      Image(systemName: symbol)
-        .font(.system(size: 13, weight: .medium))
+      Glyph(symbol, size: 13)
         .foregroundStyle(hovering ? Palette.foreground : Palette.mutedForeground)
         .frame(width: column ? 16 : 28, height: 28)
         .background {

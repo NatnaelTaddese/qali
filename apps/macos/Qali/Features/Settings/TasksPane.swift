@@ -137,7 +137,7 @@ private struct TaskConnectionSection: View {
               Text("Syncing…")
             }
           } else {
-            Label("Sync Now", systemImage: "arrow.clockwise")
+            Label("Sync Now", glyph: "arrow.clockwise")
           }
         }
         .disabled(paused || syncing)

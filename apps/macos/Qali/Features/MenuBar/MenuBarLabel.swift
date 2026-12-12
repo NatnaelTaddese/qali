@@ -51,7 +51,7 @@ struct MenuBarLabel: View {
         Text(text(for: next, now: now, joining: joinPill && isJoinable(next, now: now)))
       }
     } else if style == .icon {
-      Image(systemName: "calendar")
+      Glyph("calendar", size: 14)
     } else if style == .worldClock, let other = MenuBarPrefs.clockZone(clockZone, rail: railZones) {
       // With no rail zones to show, it falls back to the date below.
       let entry = QaliDomain.worldClock(
@@ -59,8 +59,7 @@ struct MenuBarLabel: View {
       )[1]
       HStack(spacing: 4) {
         if clockIcons {
-          Image(systemName: entry.isDaytime ? "sun.max.fill" : "moon.fill")
-            .font(.system(size: 10, weight: .semibold))
+          Glyph(entry.isDaytime ? "sun.max.fill" : "moon.fill", size: 10)
         }
         Text("\(entry.code) \(entry.time)")
           .monospacedDigit()

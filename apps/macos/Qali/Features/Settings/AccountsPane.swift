@@ -189,7 +189,7 @@ private struct ConnectionSection: View {
                 Text("Syncing…")
               }
             } else {
-              Label("Sync Now", systemImage: "arrow.clockwise")
+              Label("Sync Now", glyph: "arrow.clockwise")
             }
           }
           .disabled(paused || data.isSyncing)
@@ -258,7 +258,7 @@ private struct ConnectionSection: View {
       .truncationMode(.middle)
       Spacer()
       if primary {
-        Label("Primary", systemImage: "checkmark.seal.fill")
+        Label("Primary", glyph: "checkmark.seal.fill")
           .font(.caption.weight(.medium))
           .foregroundStyle(.tint)
       }

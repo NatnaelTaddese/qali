@@ -150,8 +150,7 @@ struct BookingPanel: View {
           .help(live ? "Pause: the link stays yours but stops taking requests" : "Turn on: people can request a time")
       }
       HStack(spacing: 4) {
-        Image(systemName: "link")
-          .font(.system(size: 12, weight: .medium))
+        Glyph("link", size: 12)
           .foregroundStyle(Palette.mutedForeground)
           .frame(width: 16)
         // A long slug gives up the host first, never its own end.
@@ -259,8 +258,7 @@ private struct RequestCard: View {
 
       Button(action: reveal) {
         HStack(spacing: 6) {
-          Image(systemName: "clock")
-            .font(.system(size: 11, weight: .medium))
+          Glyph("clock", size: 11)
             .foregroundStyle(Palette.mutedForeground)
           VStack(alignment: .leading, spacing: 0) {
             Text(bookingTimeLabel(booking, zone: navigation.zone, use24h: navigation.use24h))
@@ -401,7 +399,7 @@ struct BookingRequestPanel: View {
         DecisionButtons(booking: booking, store: data.booking) { island.close() }
       } else {
         HStack(spacing: 6) {
-          Image(systemName: booking.status == "accepted" ? "checkmark.circle.fill" : "minus.circle")
+          Glyph(booking.status == "accepted" ? "checkmark.circle.fill" : "minus.circle", size: 12)
             .foregroundStyle(booking.status == "accepted" ? Palette.available : Palette.mutedForeground)
           Text(statusText(booking.status))
             .font(.sans(TextSize.xs))
@@ -480,8 +478,7 @@ struct AvailabilityPaintBar: View {
   var body: some View {
     HStack(spacing: 10) {
       if ready {
-        Image(systemName: "hand.draw")
-          .font(.system(size: 14, weight: .medium))
+        Glyph("hand.draw", size: 14)
           .foregroundStyle(Palette.available)
       } else {
         ProgressView().controlSize(.small)
@@ -535,7 +532,7 @@ private struct PanelRow: View {
           if busy {
             ProgressView().controlSize(.mini)
           } else {
-            Image(systemName: symbol).font(.system(size: 13, weight: .medium))
+            Glyph(symbol, size: 13)
           }
         }
         .foregroundStyle(Palette.mutedForeground)
@@ -563,8 +560,7 @@ private struct PanelRow: View {
         if let trailing {
           Text(trailing).font(.sans(TextSize.xs)).foregroundStyle(Palette.mutedForeground)
         }
-        Image(systemName: "chevron.right")
-          .font(.system(size: 10, weight: .semibold))
+        Glyph("chevron.right", size: 10)
           .foregroundStyle(Palette.mutedForeground)
           .offset(x: hovering ? 2 : 0)
       }
@@ -592,8 +588,7 @@ private struct IconButton: View {
 
   var body: some View {
     Button(action: action) {
-      Image(systemName: symbol)
-        .font(.system(size: 12, weight: .medium))
+      Glyph(symbol, size: 12)
         .foregroundStyle(hovering ? Palette.foreground : Palette.mutedForeground)
         .frame(width: 26, height: 26)
         .background { Circle().fill(Palette.foreground.opacity(hovering ? 0.08 : 0)) }
@@ -620,8 +615,7 @@ private struct BookingShareButton: View {
       message: Text("Pick a time that works for you:"),
       preview: SharePreview(title ?? "Book a time with me")
     ) {
-      Image(systemName: "square.and.arrow.up")
-        .font(.system(size: 12, weight: .medium))
+      Glyph("square.and.arrow.up", size: 12)
         .foregroundStyle(hovering ? Palette.foreground : Palette.mutedForeground)
         // The glyph's box sits low in its bounds (the arrow above it is all
         // hairline), so centred by bounds it reads low in the circle.
@@ -643,8 +637,7 @@ private struct InfoRow<Content: View>: View {
 
   var body: some View {
     HStack(alignment: .top, spacing: 10) {
-      Image(systemName: symbol)
-        .font(.system(size: 12, weight: .medium))
+      Glyph(symbol, size: 12)
         .foregroundStyle(Palette.mutedForeground)
         .frame(width: 16, height: 17)
       content.frame(maxWidth: .infinity, alignment: .leading)

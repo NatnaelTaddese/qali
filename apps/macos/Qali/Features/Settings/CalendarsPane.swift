@@ -117,7 +117,7 @@ private struct CalendarRow: View {
       Spacer(minLength: 8)
 
       if !editing && !(calendar.isShared ?? false) {
-        Button("Rename", systemImage: "pencil", action: startEditing)
+        Button("Rename", glyph: "pencil", action: startEditing)
           .labelStyle(.iconOnly)
           .buttonStyle(.borderless)
           .foregroundStyle(.secondary)

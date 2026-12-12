@@ -138,7 +138,7 @@ private struct NotificationFeed: View {
           .font(.sans(TextSize.sm, .semibold))
         Spacer()
         if data.unreadNotificationCount > 0 {
-          Button("Mark All as Read", systemImage: "checkmark.circle") {
+          Button("Mark All as Read", glyph: "checkmark.circle") {
             data.markAllNotificationsRead()
           }
           .labelStyle(.iconOnly)
@@ -220,7 +220,7 @@ private struct NotificationItem: View {
       }
       .lineLimit(1)
       Spacer(minLength: 0)
-      Button("Dismiss notification", systemImage: "xmark") {
+      Button("Dismiss notification", glyph: "xmark", size: 11) {
         data.dismiss(row)
       }
       .labelStyle(.iconOnly)

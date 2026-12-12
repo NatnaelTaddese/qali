@@ -873,6 +873,9 @@ struct PickerChip: View {
   var filled = false
   /// Set where chips stack in a column, so their edges line up.
   var minWidth: CGFloat?
+  /// The text's colour, where it isn't the foreground (a placeholder, an
+  /// overdue day).
+  var tint: Color?
   let action: () -> Void
 
   @State private var hovering = false
@@ -883,7 +886,7 @@ struct PickerChip: View {
       Text(text)
         .font(.sans(TextSize.sm, .medium))
         .monospacedDigit()
-        .foregroundStyle(Palette.foreground)
+        .foregroundStyle(tint ?? Palette.foreground)
         .padding(.horizontal, 10)
         .frame(minWidth: minWidth)
         .frame(height: 26)

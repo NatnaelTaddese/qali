@@ -172,11 +172,16 @@ struct TaskDetailPanel: View {
         Circle().fill(Palette.event(list.colorKey)).frame(width: 7, height: 7)
         Text(list.name).foregroundStyle(Palette.foreground)
         if let provider = list.providerName {
-          Text(provider)
-            .font(.sans(10, .medium))
-            .padding(.horizontal, 6)
-            .frame(height: 16)
-            .background(Palette.foreground.opacity(0.08), in: .capsule)
+          HStack(spacing: 4) {
+            if let id = list.provider, TaskAppMark.logo(id) != nil {
+              TaskAppMark(provider: id, size: 10)
+            }
+            Text(provider)
+          }
+          .font(.sans(10, .medium))
+          .padding(.horizontal, 6)
+          .frame(height: 16)
+          .background(Palette.foreground.opacity(0.08), in: .capsule)
         }
         if !list.writable {
           Image(systemName: "lock").font(.system(size: 10, weight: .semibold)).help("Read-only: you can tick it off")

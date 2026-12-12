@@ -185,26 +185,32 @@ private struct TaskConnectionSection: View {
   }
 }
 
-/// A to-do app's mark: its initial on a tile of the app's colour.
+/// A to-do app's mark: its logo where qali has one (Todoist's, from the
+/// thesvg package), else its initial on a grey tile.
 struct TaskAppMark: View {
   let provider: String
   var size: CGFloat = 22
 
-  private var tint: Color {
-    switch provider {
-    case "todoist": Color(red: 0.89, green: 0.26, blue: 0.2)
-    default: .gray
-    }
+  /// The asset-catalog logo for a provider.
+  static func logo(_ provider: String) -> String? {
+    provider == "todoist" ? "Todoist" : nil
   }
 
   var body: some View {
-    let tile = RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
-    Text(provider.prefix(1).uppercased())
-      .font(.system(size: size * 0.55, weight: .bold, design: .rounded))
-      .foregroundStyle(.white)
-      .frame(width: size, height: size)
-      .background(tint.gradient, in: tile)
-      .overlay(tile.strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
-      .accessibilityHidden(true)
+    Group {
+      if let logo = Self.logo(provider) {
+        Image(logo).resizable().interpolation(.high).scaledToFit()
+      } else {
+        let tile = RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
+        Text(provider.prefix(1).uppercased())
+          .font(.system(size: size * 0.55, weight: .bold, design: .rounded))
+          .foregroundStyle(.white)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .background(Color.gray.gradient, in: tile)
+          .overlay(tile.strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+      }
+    }
+    .frame(width: size, height: size)
+    .accessibilityHidden(true)
   }
 }

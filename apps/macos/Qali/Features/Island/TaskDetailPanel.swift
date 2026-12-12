@@ -17,10 +17,9 @@ struct TaskDetailPanel: View {
   @State private var notes = ""
   @State private var newSubtask = ""
   @State private var addingSubtask = false
-  @State private var pickingDate = false
   @FocusState private var focus: Field?
 
-  private enum Field { case title, notes, subtask }
+  fileprivate enum Field { case title, notes, subtask }
 
   init(taskId: String, island: Island, data: CalendarData, navigation: CalendarNavigation) {
     self.taskId = taskId
@@ -127,7 +126,11 @@ struct TaskDetailPanel: View {
           }
         }
         if task.parentTaskId == nil || caps.subtasks == "native" {
-          FieldRow(symbol: "calendar") { dueMenu(task, caps: caps, editable: editable) }
+          FieldRow(symbol: "calendar") {
+            TaskDueRow(task: task, allowsTime: caps.dueTime, editable: editable, zone: zone, navigation: navigation) {
+              tasks.update(task.id, TaskEdit(due: .some($0)), zone: zone)
+            }
+          }
           if caps.recurrence, task.dueMs != nil || task.recurrence != nil {
             FieldRow(symbol: "repeat") { repeatMenu(task, editable: editable) }
           }
@@ -148,13 +151,7 @@ struct TaskDetailPanel: View {
       }
 
       if task.parentTaskId == nil || caps.subtasks == "native" {
-        Divider().overlay(Palette.border)
-        TextField("Notes", text: $notes, axis: .vertical)
-          .textFieldStyle(.plain)
-          .font(.sans(TextSize.sm))
-          .lineLimit(1...8)
-          .focused($focus, equals: .notes)
-          .disabled(!editable)
+        NotesWell(text: $notes, editable: editable, focus: $focus, field: .notes)
       }
 
       TaskFooter(task: task, list: list, island: island, tasks: tasks)
@@ -178,11 +175,16 @@ struct TaskDetailPanel: View {
         Circle().fill(Palette.event(list.colorKey)).frame(width: 7, height: 7)
         Text(list.name).foregroundStyle(Palette.foreground)
         if let provider = list.providerName {
-          Text(provider)
-            .font(.sans(10, .medium))
-            .padding(.horizontal, 6)
-            .frame(height: 16)
-            .background(Palette.foreground.opacity(0.08), in: .capsule)
+          HStack(spacing: 4) {
+            if let id = list.provider, TaskAppMark.logo(id) != nil {
+              TaskAppMark(provider: id, size: 10)
+            }
+            Text(provider)
+          }
+          .font(.sans(10, .medium))
+          .padding(.horizontal, 6)
+          .frame(height: 16)
+          .background(Palette.foreground.opacity(0.08), in: .capsule)
         }
         if !list.writable {
           Image(systemName: "lock").font(.system(size: 10, weight: .semibold)).help("Read-only: you can tick it off")
@@ -190,53 +192,6 @@ struct TaskDetailPanel: View {
       }
     }
     .fieldMenu(editable: editable)
-  }
-
-  private func dueMenu(_ task: TaskItem, caps: TaskCapabilities, editable: Bool) -> some View {
-    let today = zone.startOfDay(.now)
-    func day(_ offset: Int) -> TaskDue {
-      TaskDue(ms: utcMidnight(of: zone.addingDays(offset, to: today), zone: zone), allDay: true)
-    }
-    // The coming Monday; a week on from today when today is one.
-    let ahead = (9 - zone.calendar.component(.weekday, from: today)) % 7
-    let nextMonday = zone.addingDays(ahead == 0 ? 7 : ahead, to: today)
-    let label = task.dueMs.map {
-      taskDueLabel(dueMs: $0, allDay: task.isAllDay, now: .now, zone: zone, use24h: navigation.use24h)
-    }
-    let overdue = task.dueMs.map { taskDueDay(dueMs: $0, allDay: task.isAllDay, zone: zone) < today } ?? false
-    return HStack(spacing: 8) {
-      Menu {
-        Button("Today") { setDue(task, day(0)) }
-        Button("Tomorrow") { setDue(task, day(1)) }
-        Button("Next week") { setDue(task, TaskDue(ms: utcMidnight(of: nextMonday, zone: zone), allDay: true)) }
-        Button("Pick a date…") { pickingDate = true }
-        if task.dueMs != nil {
-          Divider()
-          Button("No date", role: .destructive) { tasks.update(task.id, TaskEdit(due: .some(nil)), zone: zone) }
-        }
-      } label: {
-        Text(label ?? "No date")
-          .foregroundStyle(
-            label == nil ? Palette.mutedForeground : overdue && !task.isDone ? Palette.event(.event1) : Palette.foreground
-          )
-      }
-      .fieldMenu(editable: editable)
-      .popover(isPresented: $pickingDate, arrowEdge: .top) {
-        DuePicker(
-          initial: task.dueMs.map { Date(ms: task.isAllDay ? fromUtcMidnight($0, zone: zone) : $0) } ?? .now,
-          timed: !task.isAllDay && task.dueMs != nil,
-          allowsTime: caps.dueTime,
-          zone: zone
-        ) { due in
-          pickingDate = false
-          if let due { setDue(task, due) }
-        }
-      }
-    }
-  }
-
-  private func setDue(_ task: TaskItem, _ due: TaskDue) {
-    tasks.update(task.id, TaskEdit(due: .some(due)), zone: zone)
   }
 
   private func repeatMenu(_ task: TaskItem, editable: Bool) -> some View {
@@ -322,15 +277,16 @@ struct TaskDetailPanel: View {
   private func subtasks(_ current: TaskDetail, tint: Color, editable: Bool) -> some View {
     let done = current.subtasks.count(where: \.isDone)
     return VStack(alignment: .leading, spacing: 0) {
-      Divider().overlay(Palette.border).padding(.bottom, 8)
       Text(current.subtasks.isEmpty ? "SUBTASKS" : "SUBTASKS · \(done) OF \(current.subtasks.count)")
         .font(.sans(10.5, .medium))
         .kerning(0.5)
         .foregroundStyle(Palette.mutedForeground)
+        .padding(.top, 6)
         .padding(.bottom, 4)
       ForEach(current.subtasks) { sub in
         HStack(spacing: 6) {
-          TaskTick(done: sub.isDone, tint: Palette.mutedForeground, size: 14, disabled: false) {
+          // In the list's colour, as the task's own tick is.
+          TaskTick(done: sub.isDone, tint: tint, size: 14) {
             tasks.setDone(sub, !sub.isDone, zone: zone, use24h: navigation.use24h)
           }
           Button {
@@ -467,41 +423,191 @@ private struct TasksBackButton: View {
   }
 }
 
-/// A date (and, where the list allows, a time) for the due date.
-private struct DuePicker: View {
-  let initial: Date
-  let timed: Bool
+/// A task's due date with the event form's pickers: the day as a chip that
+/// opens the month grid, and (where the list keeps times) the time as a
+/// pill that opens the wheels, or "Add time". Taking the date or the time
+/// away is at the foot of its picker.
+private struct TaskDueRow: View {
+  let task: TaskItem
   let allowsTime: Bool
+  let editable: Bool
   let zone: WorkingZone
-  let done: (TaskDue?) -> Void
+  let navigation: CalendarNavigation
+  let set: (TaskDue?) -> Void
 
-  @State private var date = Date.now
-  @State private var withTime = false
+  @State private var pickingDay = false
+  @State private var pickingTime = false
+  /// The time on the wheels, saved once they close: one save, not one per
+  /// notch they turn.
+  @State private var wheelMs: Double?
+
+  private var timed: Bool { task.dueMs != nil && !task.isAllDay }
+  /// The due moment, or an all-day task's day at its local midnight.
+  private var date: Date? {
+    task.dueMs.map { Date(ms: task.isAllDay ? fromUtcMidnight($0, zone: zone) : $0) }
+  }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      DatePicker("Due", selection: $date, displayedComponents: withTime ? [.date, .hourAndMinute] : [.date])
-        .datePickerStyle(.graphical)
-        .labelsHidden()
-        .environment(\.timeZone, zone.timeZone)
-      if allowsTime {
-        Toggle("At a time", isOn: $withTime).toggleStyle(.switch).controlSize(.small)
-      }
-      HStack {
-        Button("Cancel") { done(nil) }
-        Spacer()
-        Button("Set") {
-          done(withTime ? TaskDue(ms: date.ms, allDay: false) : TaskDue(ms: utcMidnight(of: date, zone: zone), allDay: true))
+    let date = date
+    HStack(spacing: 6) {
+      PickerChip(text: dayText, open: pickingDay, tint: dayTint) { pickingDay.toggle() }
+        .popover(isPresented: $pickingDay, arrowEdge: .top) {
+          VStack(alignment: .leading, spacing: 0) {
+            DayPicker(selected: date ?? .now, zone: zone, weekStartsOn: navigation.weekStartsOn) { day in
+              pickDay(day)
+              pickingDay = false
+            }
+            if task.dueMs != nil {
+              PickerFoot(label: "No date") {
+                pickingDay = false
+                set(nil)
+              }
+            }
+          }
         }
-        .keyboardShortcut(.defaultAction)
+        .accessibilityLabel(date.map { "Due \(zone.format($0, "EEEE, MMMM d, yyyy"))" } ?? "Add a due date")
+
+      if let date, allowsTime || timed {
+        let shown = wheelMs ?? (timed ? task.dueMs : nil)
+        PickerChip(
+          text: shown.map { zone.format(Date(ms: $0), timePattern(use24h: navigation.use24h)) } ?? "Add time",
+          open: pickingTime,
+          filled: shown != nil,
+          tint: shown == nil ? Palette.mutedForeground : nil
+        ) {
+          if !pickingTime, wheelMs == nil, !timed { wheelMs = defaultTime(on: date) }
+          pickingTime.toggle()
+        }
+        .popover(isPresented: $pickingTime, arrowEdge: .top) {
+          VStack(alignment: .leading, spacing: 0) {
+            TimeWheels(ms: wheelMs ?? task.dueMs ?? date.ms, zone: zone, use24h: navigation.use24h) { wheelMs = $0 }
+            if timed {
+              PickerFoot(label: "No time") {
+                wheelMs = nil
+                pickingTime = false
+                set(TaskDue(ms: utcMidnight(of: date, zone: zone), allDay: true))
+              }
+            }
+          }
+        }
+        .onChange(of: pickingTime) { _, open in
+          guard !open, let ms = wheelMs else { return }
+          wheelMs = nil
+          if !timed || ms != task.dueMs { set(TaskDue(ms: ms, allDay: false)) }
+        }
+        .accessibilityLabel(shown.map { "Due at \(zone.format(Date(ms: $0), timePattern(use24h: navigation.use24h)))" } ?? "Add a time")
+        .transition(.opacity)
       }
     }
-    .padding(14)
-    .frame(width: 260)
-    .onAppear {
-      date = initial
-      withTime = timed
+    // The chips' text lines up with the other fields'; their fills reach
+    // into the gap by the icon.
+    .padding(.leading, -10)
+    .disabled(!editable)
+    #if DEBUG
+      // `-QaliTaskPicker day|time` opens the due row's picker after launch.
+      .task {
+        guard let which = UserDefaults.standard.string(forKey: "QaliTaskPicker") else { return }
+        try? await Task.sleep(for: .seconds(1))
+        if which == "day" {
+          pickingDay = true
+        } else if let date {
+          if !timed { wheelMs = defaultTime(on: date) }
+          pickingTime = true
+        }
+      }
+    #endif
+  }
+
+  private var dayText: String {
+    guard let dueMs = task.dueMs else { return "Add date" }
+    return taskDueLabel(
+      dueMs: dueMs, allDay: task.isAllDay, now: .now, zone: zone, use24h: navigation.use24h, withTime: false
+    )
+  }
+
+  private var dayTint: Color? {
+    guard let dueMs = task.dueMs else { return Palette.mutedForeground }
+    let overdue = taskDueDay(dueMs: dueMs, allDay: task.isAllDay, zone: zone) < zone.startOfDay(.now)
+    return overdue && !task.isDone ? Palette.event(.event1) : nil
+  }
+
+  /// The task on the picked day: a timed one keeps its time of day.
+  private func pickDay(_ day: Date) {
+    if timed, let dueMs = task.dueMs {
+      let time = zone.calendar.dateComponents([.hour, .minute], from: Date(ms: dueMs))
+      if let next = zone.calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: 0, of: day) {
+        set(TaskDue(ms: next.ms, allDay: false))
+      }
+    } else {
+      set(TaskDue(ms: utcMidnight(of: day, zone: zone), allDay: true))
     }
+  }
+
+  /// Where "Add time" starts the wheels: 9 am, or the next hour on a today
+  /// already past it.
+  private func defaultTime(on day: Date) -> Double {
+    let calendar = zone.calendar
+    var hour = 9
+    if zone.isSameDay(day, .now) {
+      hour = min(max(hour, calendar.component(.hour, from: .now) + 1), 23)
+    }
+    return (calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day) ?? day).ms
+  }
+}
+
+/// The quiet action under a picker that takes its value away.
+private struct PickerFoot: View {
+  let label: String
+  let action: () -> Void
+  @State private var hovering = false
+
+  var body: some View {
+    Button(action: action) {
+      Text(label)
+        .font(.sans(TextSize.sm, .medium))
+        .foregroundStyle(hovering ? Palette.foreground : Palette.mutedForeground)
+        .padding(.horizontal, 10)
+        .frame(height: 26)
+        .background(Palette.foreground.opacity(hovering ? 0.08 : 0), in: .capsule)
+        .contentShape(.capsule)
+    }
+    .buttonStyle(.plain)
+    .onHover { hovering = $0 }
+    .padding(.horizontal, 8)
+    .padding(.bottom, 10)
+  }
+}
+
+/// The task's notes in a soft well, set apart by its fill rather than a
+/// rule; it deepens while you write in it.
+private struct NotesWell: View {
+  @Binding var text: String
+  let editable: Bool
+  var focus: FocusState<TaskDetailPanel.Field?>.Binding
+  let field: TaskDetailPanel.Field
+  @State private var hovering = false
+
+  private var writing: Bool { focus.wrappedValue == field }
+
+  var body: some View {
+    TextField(editable ? "Add notes" : "No notes", text: $text, axis: .vertical)
+      .textFieldStyle(.plain)
+      .font(.sans(TextSize.sm))
+      .lineLimit(2...8)
+      .focused(focus, equals: field)
+      .disabled(!editable)
+      .padding(.horizontal, 10)
+      .padding(.vertical, 8)
+      .background(
+        Palette.foreground.opacity(writing ? 0.075 : hovering && editable ? 0.06 : 0.04),
+        in: .rect(cornerRadius: 10, style: .continuous)
+      )
+      .contentShape(.rect)
+      .onTapGesture { if editable { focus.wrappedValue = field } }
+      .onHover { hovering = $0 }
+      .animation(.easeOut(duration: 0.12), value: writing)
+      .animation(.easeOut(duration: 0.12), value: hovering)
+      .padding(.top, 2)
   }
 }
 
@@ -518,33 +624,54 @@ private struct TaskFooter: View {
 
   var body: some View {
     HStack(spacing: 8) {
-      Image(systemName: list.provider == nil ? "checkmark.circle" : "arrow.triangle.2.circlepath")
-        .font(.system(size: 11, weight: .medium))
-      Text(source)
-        .font(.sans(TextSize.xs))
-        .lineLimit(1)
+      if let provider = list.provider, TaskAppMark.logo(provider) != nil {
+        // A synced task just shows the app's logo; the details are in its tooltip.
+        TaskAppMark(provider: provider, size: 16)
+          .help(source)
+          .accessibilityElement()
+          .accessibilityLabel(source)
+      } else {
+        Image(systemName: list.provider == nil ? "checkmark.circle" : "arrow.triangle.2.circlepath")
+          .font(.system(size: 11, weight: .medium))
+        Text(source)
+          .font(.sans(TextSize.xs))
+          .lineLimit(1)
+      }
       Spacer(minLength: 8)
       if list.writable {
         Button {
           if armed { remove() } else { arm() }
         } label: {
+          // A quiet bin at rest, red on hover; the first press opens it
+          // into a solid "Delete?" that the second press confirms.
           HStack(spacing: 5) {
             if busy {
               ProgressView().controlSize(.mini)
             } else {
               Image(systemName: "trash").font(.system(size: 11, weight: .semibold))
             }
-            Text(busy ? "Deleting…" : armed ? "Delete?" : "Delete").font(.sans(TextSize.sm, .medium))
+            if armed || busy {
+              Text(busy ? "Deleting…" : "Delete?")
+                .font(.sans(TextSize.sm, .medium))
+                .fixedSize()
+                .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .trailing)))
+            }
           }
-          .foregroundStyle(armed ? .white : Palette.destructive)
-          .padding(.horizontal, 11)
-          .frame(height: 28)
-          .background(Capsule().fill(armed ? Palette.destructive : Palette.destructive.opacity(hovering ? 0.16 : 0.1)))
+          .foregroundStyle(armed || busy ? .white : hovering ? Palette.destructive : Palette.mutedForeground)
+          .padding(.horizontal, armed || busy ? 11 : 0)
+          .frame(minWidth: 28, minHeight: 28)
+          .background(
+            Capsule().fill(
+              armed || busy ? Palette.destructive : hovering ? Palette.destructive.opacity(0.12) : .clear
+            )
+          )
           .contentShape(.capsule)
         }
         .buttonStyle(.plain)
         .disabled(busy)
         .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .accessibilityLabel(armed ? "Confirm delete" : "Delete task")
         .help(list.provider == nil ? "Move to the Trash" : "Delete here and in \(list.providerName ?? "the app")")
       }
     }

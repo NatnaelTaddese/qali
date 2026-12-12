@@ -175,8 +175,7 @@ private struct AvailabilityBlock: View {
           .foregroundStyle(Palette.available)
           .lineLimit(1)
         Spacer(minLength: 0)
-        Image(systemName: "xmark")
-          .font(.system(size: 9, weight: .bold))
+        Glyph("xmark", size: 9)
           .foregroundStyle(Palette.available)
           .opacity(hovering ? 1 : 0)
       }

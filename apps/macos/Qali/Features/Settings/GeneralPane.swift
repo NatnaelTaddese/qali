@@ -38,7 +38,7 @@ struct GeneralPane: View {
       Section("Appearance") {
         Picker("Theme", selection: $theme) {
           ForEach(AppTheme.allCases, id: \.self) { option in
-            Label(option.label, systemImage: option.symbol).tag(option)
+            Label(option.label, glyph: option.symbol).tag(option)
           }
         }
         .onChange(of: theme) { _, next in next.apply() }

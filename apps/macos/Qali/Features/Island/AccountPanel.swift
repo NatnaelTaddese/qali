@@ -57,8 +57,7 @@ struct AccountPanel: View {
           island.close()
           model.openSettings?()
         } label: {
-          Image(systemName: "gearshape")
-            .font(.system(size: 13, weight: .medium))
+          Glyph("gearshape", size: 13)
             .foregroundStyle(Palette.mutedForeground)
             .frame(width: 16)
           Text("Settings")
@@ -81,8 +80,7 @@ struct AccountPanel: View {
             if isSigningOut {
               ProgressView().controlSize(.small)
             } else {
-              Image(systemName: "rectangle.portrait.and.arrow.right")
-                .font(.system(size: 13, weight: .medium))
+              Glyph("rectangle.portrait.and.arrow.right", size: 13)
             }
           }
           .frame(width: 16)
@@ -132,8 +130,7 @@ private struct ThemeButton: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 5) {
-        Image(systemName: option.symbol)
-          .font(.system(size: 12, weight: .medium))
+        Glyph(option.symbol, size: 12)
         Text(option.label)
           .font(.sans(TextSize.xs, .medium))
       }
@@ -163,8 +160,7 @@ struct IslandCloseButton: View {
 
   var body: some View {
     Button(action: action) {
-      Image(systemName: "xmark")
-        .font(.system(size: 12, weight: .semibold))
+      Glyph("xmark", size: 12)
         .foregroundStyle(Palette.foreground)
         .frame(width: 30, height: 30)
         .contentShape(.circle)

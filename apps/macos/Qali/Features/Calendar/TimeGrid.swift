@@ -678,8 +678,7 @@ private struct AllDayBand: View {
           Button(action: toggle) {
             HStack(spacing: 2) {
               if !expanded { Text("+\(hiddenCount)") }
-              Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                .font(.system(size: 8, weight: .bold))
+              Glyph(expanded ? "chevron.up" : "chevron.down", size: 8)
             }
             .font(.sans(TextSize.xs, .medium))
             .foregroundStyle(Palette.mutedForeground)
@@ -1328,8 +1327,7 @@ private struct EventCard: View {
           }
           Spacer(minLength: 0)
           if event.conferenceUrl != nil {
-            Image(systemName: "video")
-              .font(.system(size: 11))
+            Glyph("video", size: 11)
               .foregroundStyle(Palette.mutedForeground.opacity(0.6))
               .accessibilityLabel("Video call attached")
           }

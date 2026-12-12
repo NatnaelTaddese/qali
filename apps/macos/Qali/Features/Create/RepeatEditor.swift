@@ -21,8 +21,7 @@ struct RepeatField: View {
         Text(rule?.summary(zone: zone) ?? "Does not repeat")
           .lineLimit(1)
           .truncationMode(.tail)
-        Image(systemName: "chevron.up.chevron.down")
-          .font(.system(size: 8, weight: .semibold))
+        Glyph("chevron.up.chevron.down", size: 8)
           .foregroundStyle(Palette.mutedForeground)
       }
       .font(.sans(TextSize.sm, .medium))
@@ -126,8 +125,7 @@ struct RepeatEditor: View {
           .foregroundStyle(Palette.mutedForeground)
         Spacer()
         if self.rule != nil, !isPreset(rule) {
-          Image(systemName: "checkmark")
-            .font(.system(size: 10, weight: .semibold))
+          Glyph("checkmark", size: 10)
             .foregroundStyle(Palette.mutedForeground)
             .accessibilityLabel("Custom rule in use")
         }
@@ -280,8 +278,7 @@ private struct PresetRow: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 6) {
-        Image(systemName: "checkmark")
-          .font(.system(size: 10, weight: .semibold))
+        Glyph("checkmark", size: 10)
           .opacity(checked ? 1 : 0)
           .frame(width: 14)
         Text(label)
@@ -380,8 +377,7 @@ struct CountField: View {
 
     var body: some View {
       Button(action: action) {
-        Image(systemName: symbol)
-          .font(.system(size: 9, weight: .bold))
+        Glyph(symbol, size: 9)
           .frame(width: 22, height: 22)
           .contentShape(.circle)
       }

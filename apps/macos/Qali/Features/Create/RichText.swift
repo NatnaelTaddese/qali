@@ -712,8 +712,7 @@ struct BackButton: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 4) {
-        Image(systemName: "chevron.left")
-          .font(.system(size: 11, weight: .semibold))
+        Glyph("chevron.left", size: 11)
           .foregroundStyle(Palette.mutedForeground)
         Text(title)
           .font(.sans(TextSize.sm, .semibold))
@@ -798,8 +797,7 @@ private struct FormatButton: View {
 
   var body: some View {
     let button = Button(action: action) {
-      Image(systemName: symbol)
-        .font(.system(size: 13, weight: .medium))
+      Glyph(symbol, size: 13)
         .foregroundStyle(active || hovering ? Palette.foreground : Palette.mutedForeground)
         .frame(width: 28, height: 28)
         .background {

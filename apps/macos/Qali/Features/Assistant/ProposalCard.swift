@@ -49,8 +49,7 @@ struct ProposalCard: View {
     let shape = RoundedRectangle(cornerRadius: BubbleShape.radius, style: .continuous)
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 6) {
-        Image(systemName: kind.symbol)
-          .font(.system(size: 11, weight: .semibold))
+        Glyph(kind.symbol, size: 11)
         Text(kind.title.uppercased())
           .font(.sans(10, .semibold))
           .tracking(0.4)
@@ -103,8 +102,7 @@ struct ProposalCard: View {
       } label: {
         HStack(spacing: 3) {
           Text("Details")
-          Image(systemName: "chevron.right")
-            .font(.system(size: 9, weight: .semibold))
+          Glyph("chevron.right", size: 9)
             .rotationEffect(.degrees(showDetails ? 90 : 0))
         }
         .font(.sans(TextSize.xs, .medium))
@@ -176,7 +174,8 @@ struct ProposalCard: View {
 
   private func status(_ text: String, symbol: String, tint: Color) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: 5) {
-      Image(systemName: symbol)
+      Glyph(symbol, size: TextSize.xs)
+        .alignmentGuide(.firstTextBaseline) { $0.height * 0.85 }
       Text(text).fixedSize(horizontal: false, vertical: true)
     }
     .font(.sans(TextSize.xs))

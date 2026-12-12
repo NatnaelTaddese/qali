@@ -154,8 +154,7 @@ private struct WorldClockRow: View {
         VStack(alignment: .leading, spacing: 2) {
           HStack(spacing: 4) {
             if showsIcons {
-              Image(systemName: entry.isDaytime ? "sun.max.fill" : "moon.fill")
-                .font(.system(size: 9, weight: .semibold))
+              Glyph(entry.isDaytime ? "sun.max.fill" : "moon.fill", size: 9)
                 .foregroundStyle(entry.isDaytime ? AnyShapeStyle(Palette.event(3)) : AnyShapeStyle(.secondary))
             }
             Text(entry.code)
@@ -353,8 +352,7 @@ private struct EventRow: View {
       .buttonStyle(.plain)
       .help("Join the call")
     } else if call != nil, !past {
-      Image(systemName: "video.fill")
-        .font(.system(size: 11))
+      Glyph("video.fill", size: 11)
         .foregroundStyle(.secondary)
     }
   }

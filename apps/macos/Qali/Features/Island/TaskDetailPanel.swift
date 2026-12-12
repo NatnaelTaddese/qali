@@ -205,7 +205,7 @@ struct TaskDetailPanel: View {
           .background(Palette.foreground.opacity(0.08), in: .capsule)
         }
         if !list.writable {
-          Image(systemName: "lock").font(.system(size: 10, weight: .semibold)).help("Read-only: you can tick it off")
+          Glyph("lock", size: 10).help("Read-only: you can tick it off")
         }
       }
     }
@@ -292,7 +292,7 @@ struct TaskDetailPanel: View {
             Button {
               tasks.update(task.id, TaskEdit(tags: task.tags.filter { $0 != tag }), zone: zone)
             } label: {
-              Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
+              Glyph("xmark", size: 8)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Remove tag \(tag)")
@@ -341,8 +341,7 @@ struct TaskDetailPanel: View {
       }
       if editable {
         HStack(spacing: FieldRow<EmptyView>.gap) {
-          Image(systemName: addingSubtask ? "hourglass" : "plus")
-            .font(.system(size: 10, weight: .semibold))
+          Glyph(addingSubtask ? "hourglass" : "plus", size: 10)
             .frame(width: FieldRow<EmptyView>.iconWidth)
             .foregroundStyle(Palette.mutedForeground)
           TextField("Add subtask", text: $newSubtask)
@@ -435,8 +434,7 @@ private struct FieldRow<Content: View>: View {
         if let dot {
           Circle().fill(dot).frame(width: 9, height: 9)
         } else if let symbol {
-          Image(systemName: symbol)
-            .font(.system(size: 12, weight: .medium))
+          Glyph(symbol, size: 12)
             .foregroundStyle(tint ?? Palette.mutedForeground)
         }
       }
@@ -458,8 +456,7 @@ private struct SideField<Content: View>: View {
 
   var body: some View {
     HStack(spacing: 6) {
-      Image(systemName: symbol)
-        .font(.system(size: 11, weight: .medium))
+      Glyph(symbol, size: 11)
         .foregroundStyle(tint ?? Palette.mutedForeground)
         .frame(width: 14)
       content
@@ -492,8 +489,7 @@ private struct TasksBackButton: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: FieldRow<EmptyView>.gap) {
-        Image(systemName: "chevron.left")
-          .font(.system(size: 10, weight: .bold))
+        Glyph("chevron.left", size: 10)
           .frame(width: FieldRow<EmptyView>.iconWidth)
         Text(label)
           .font(.sans(TextSize.xs, .medium))
@@ -748,8 +744,7 @@ private struct NotesWell: View {
 
   var body: some View {
     HStack(alignment: .top, spacing: FieldRow<EmptyView>.gap) {
-      Image(systemName: "text.alignleft")
-        .font(.system(size: 12, weight: .medium))
+      Glyph("text.alignleft", size: 12)
         .foregroundStyle(Palette.mutedForeground)
         .frame(width: FieldRow<EmptyView>.iconWidth, height: 18)
       TextField(editable ? "Add notes" : "No notes", text: $text, axis: .vertical)
@@ -797,8 +792,7 @@ private struct TaskFooter: View {
           .accessibilityElement()
           .accessibilityLabel(source)
       } else {
-        Image(systemName: list.provider == nil ? "checkmark.circle" : "arrow.triangle.2.circlepath")
-          .font(.system(size: 11, weight: .medium))
+        Glyph(list.provider == nil ? "checkmark.circle" : "arrow.triangle.2.circlepath", size: 11)
           .frame(width: FieldRow<EmptyView>.iconWidth)
         Text(source)
           .font(.sans(TextSize.xs))
@@ -815,7 +809,7 @@ private struct TaskFooter: View {
             if busy {
               ProgressView().controlSize(.mini)
             } else {
-              Image(systemName: "trash").font(.system(size: 11, weight: .semibold))
+              Glyph("trash", size: 11)
             }
             if armed || busy {
               Text(busy ? "Deleting…" : "Delete?")

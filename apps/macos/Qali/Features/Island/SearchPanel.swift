@@ -40,8 +40,7 @@ struct SearchPanel: View {
     let activeIndex = min(active, max(count - 1, 0))
     VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 10) {
-        Image(systemName: "magnifyingglass")
-          .font(.system(size: 15, weight: .medium))
+        Glyph("magnifyingglass", size: 15)
           .foregroundStyle(Palette.mutedForeground)
         TextField("Search events", text: $text)
           .textFieldStyle(.plain)
@@ -199,8 +198,7 @@ private struct SearchRow: View {
             Text(event.title)
               .font(.sans(TextSize.sm, .medium))
             if event.providerSeriesId != nil {
-              Image(systemName: "repeat")
-                .font(.system(size: 10, weight: .semibold))
+              Glyph("repeat", size: 10)
                 .foregroundStyle(Palette.mutedForeground)
                 .accessibilityLabel("Repeats")
             }

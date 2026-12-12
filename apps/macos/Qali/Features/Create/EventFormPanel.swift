@@ -186,8 +186,7 @@ struct EventFormPanel: View {
       Button {
         draft.isPrivate.toggle()
       } label: {
-        Image(systemName: draft.isPrivate ? "lock" : "lock.open")
-          .font(.system(size: 13, weight: .medium))
+        Glyph(draft.isPrivate ? "lock" : "lock.open", size: 13)
           .foregroundStyle(draft.isPrivate ? Palette.foreground : Palette.mutedForeground)
           .frame(width: 28, height: 28)
           .background {
@@ -374,8 +373,7 @@ struct EventFormPanel: View {
             .scaledToFit()
             .frame(width: 16, height: 16)
         } else {
-          Image(systemName: "mappin.and.ellipse")
-            .font(.system(size: 12, weight: .medium))
+          Glyph("mappin.and.ellipse", size: 12)
             .foregroundStyle(Palette.mutedForeground)
         }
       }
@@ -473,7 +471,7 @@ struct EventFormPanel: View {
           HStack(spacing: 5) {
             submitLabel("Save", busy: "Saving…")
             if !submitting {
-              Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).opacity(0.8)
+              Glyph("chevron.down", size: 8).opacity(0.8)
             }
           }
           .foregroundStyle(Palette.primaryForeground)
@@ -656,8 +654,7 @@ private struct SettingRow<Control: View>: View {
 
   var body: some View {
     HStack(spacing: 10) {
-      Image(systemName: symbol)
-        .font(.system(size: 12, weight: .medium))
+      Glyph(symbol, size: 12)
         .foregroundStyle(Palette.mutedForeground)
         .frame(width: 16)
       Text(label).foregroundStyle(Palette.mutedForeground)
@@ -677,8 +674,7 @@ private struct MenuLabel: View {
   var body: some View {
     HStack(spacing: 4) {
       Text(text).lineLimit(1)
-      Image(systemName: "chevron.up.chevron.down")
-        .font(.system(size: 8, weight: .semibold))
+      Glyph("chevron.up.chevron.down", size: 8)
         .foregroundStyle(Palette.mutedForeground)
     }
     .font(.sans(TextSize.sm, .medium))
@@ -791,7 +787,7 @@ private struct EventZoneRow: View {
             pick(id)
           } label: {
             if id == chosen {
-              Label(title(id), systemImage: "checkmark")
+              Label(title(id), glyph: "checkmark")
             } else {
               Text(title(id))
             }
@@ -801,11 +797,9 @@ private struct EventZoneRow: View {
         Button("Other Time Zone…") { choosingOther = true }
       } label: {
         HStack(spacing: 5) {
-          Image(systemName: "globe")
-            .font(.system(size: 11, weight: .medium))
+          Glyph("globe", size: 11)
           Text("\(zoneShortLabel(chosen)) time")
-          Image(systemName: "chevron.up.chevron.down")
-            .font(.system(size: 8, weight: .semibold))
+          Glyph("chevron.up.chevron.down", size: 8)
             .foregroundStyle(Palette.mutedForeground)
         }
         .padding(.horizontal, 8)
@@ -948,8 +942,7 @@ private struct ColorButton: View {
         .frame(width: 18, height: 18)
         .overlay {
           if selected {
-            Image(systemName: "checkmark")
-              .font(.system(size: 9, weight: .bold))
+            Glyph("checkmark", size: 9)
               .foregroundStyle(.white)
           }
         }

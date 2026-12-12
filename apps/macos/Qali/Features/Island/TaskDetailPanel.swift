@@ -551,11 +551,19 @@ private struct TaskFooter: View {
 
   var body: some View {
     HStack(spacing: 8) {
-      Image(systemName: list.provider == nil ? "checkmark.circle" : "arrow.triangle.2.circlepath")
-        .font(.system(size: 11, weight: .medium))
-      Text(source)
-        .font(.sans(TextSize.xs))
-        .lineLimit(1)
+      if let provider = list.provider, TaskAppMark.logo(provider) != nil {
+        // A synced task just shows the app's logo; the details are in its tooltip.
+        TaskAppMark(provider: provider, size: 16)
+          .help(source)
+          .accessibilityElement()
+          .accessibilityLabel(source)
+      } else {
+        Image(systemName: list.provider == nil ? "checkmark.circle" : "arrow.triangle.2.circlepath")
+          .font(.system(size: 11, weight: .medium))
+        Text(source)
+          .font(.sans(TextSize.xs))
+          .lineLimit(1)
+      }
       Spacer(minLength: 8)
       if list.writable {
         Button {

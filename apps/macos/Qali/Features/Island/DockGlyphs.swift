@@ -25,6 +25,10 @@ enum DockInk {
   static let green = Palette.event(4)
   /// The dark ink drawn on the solid green card.
   static let greenInk = Color(red: 20 / 255, green: 48 / 255, blue: 29 / 255)
+  /// The resting ink: the text colour 72% of the way from the background,
+  /// as one solid colour. Translucent ink doubled up wherever a glyph's
+  /// lines crossed or met its fills.
+  static let rest = Palette.foreground.mix(with: Palette.background, by: 0.28)
 }
 
 /// One dock glyph, drawn on a 24pt grid like the design canvas: round 2pt

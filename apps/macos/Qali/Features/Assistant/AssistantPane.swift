@@ -34,19 +34,27 @@ struct AssistantPanel: View {
 }
 
 /// The assistant's toggle in the window's bottom-right corner: a glass disc
-/// with Qali's ghost, outlined at rest and solid while the panel is out, and
-/// a blue dot when a reply finished while it was closed.
+/// with Qali's ghost in the dock's style, outlined at rest and popping solid
+/// (with a blink) while the panel is out, and a blue dot when a reply
+/// finished while it was closed.
 struct AssistantCornerButton: View {
   @Binding var isOpen: Bool
   var unread = false
+
+  @State private var fill: Double = 0
+  @State private var beat: Double = 0
+  @State private var hovering = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     Button {
       isOpen.toggle()
     } label: {
-      MascotShape(outline: !isOpen)
-        .fill(Palette.foreground)
-        .frame(width: 21, height: 21)
+      MascotGlyph(fill: fill, beat: beat)
+        .frame(width: 22, height: 22)
+        // The dock's resting ink and halo, so the two read as one set.
+        .foregroundStyle(isOpen || hovering ? Palette.foreground : Palette.foreground.opacity(0.72))
+        .shadow(color: Palette.background.opacity(0.55), radius: 1.5)
         .frame(width: AssistantPanel.buttonSize, height: AssistantPanel.buttonSize)
         .contentShape(.circle)
     }
@@ -65,6 +73,26 @@ struct AssistantCornerButton: View {
       }
     }
     .animation(.spring(duration: 0.3, bounce: 0.3), value: unread)
+    .onHover { hovering = $0 }
+    .animation(.easeOut(duration: 0.12), value: hovering)
+    .onAppear {
+      fill = isOpen ? 1 : 0
+      beat = fill
+    }
+    .onChange(of: isOpen) { _, open in
+      if open {
+        beat = 0
+        if reduceMotion {
+          withAnimation(.easeInOut(duration: 0.2)) { fill = 1 }
+          beat = 1
+        } else {
+          withAnimation(.spring(response: 0.32, dampingFraction: 0.55)) { fill = 1 }
+          withAnimation(.easeInOut(duration: 0.45).delay(0.12)) { beat = 1 }
+        }
+      } else {
+        withAnimation(.easeOut(duration: reduceMotion ? 0.2 : 0.25)) { fill = 0 }
+      }
+    }
     .accessibilityLabel(isOpen ? "Hide assistant" : unread ? "Ask Qali, new reply" : "Ask Qali")
     .help(isOpen ? "Hide the assistant (⌘J)" : "Ask Qali (⌘J)")
   }

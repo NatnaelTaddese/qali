@@ -27,8 +27,8 @@ enum DockInk {
   static let greenInk = Color(red: 20 / 255, green: 48 / 255, blue: 29 / 255)
 }
 
-/// One dock glyph, drawn on a 24pt grid like the design canvas: round 2.6
-/// strokes (heavy enough to read over busy glass) in the button's colour with
+/// One dock glyph, drawn on a 24pt grid like the design canvas: round 2pt
+/// outlines at rest (2.6 once filled) in the button's colour with
 /// a Qali-red accent ("Soft line"), and Tasks as a green card ("Gummy"). `fill` crossfades the outline into a
 /// solid version that pops in from 0.78 (a spring may carry it past 1, which
 /// is the overshoot); `beat` plays the face's own flourish after it fills.
@@ -87,6 +87,11 @@ struct DockGlyph: View, Animatable {
 
   // MARK: Outline ("Soft line")
 
+  /// The outline's stroke, lighter than the filled glyph's 2.6 so the
+  /// active button stands out from the rest. The plus, having nothing but
+  /// its two lines, draws half a point heavier.
+  private static let line: CGFloat = 2
+
   private func drawLine(in context: inout GraphicsContext) {
     switch face {
     case .calendar:
@@ -94,7 +99,7 @@ struct DockGlyph: View, Animatable {
       path.addLines([CGPoint(x: 8, y: 3), CGPoint(x: 8, y: 6.5)])
       path.addLines([CGPoint(x: 16, y: 3), CGPoint(x: 16, y: 6.5)])
       path.addLines([CGPoint(x: 3.5, y: 10.5), CGPoint(x: 20.5, y: 10.5)])
-      context.stroke(path, with: .foreground, style: Self.stroke(2.6))
+      context.stroke(path, with: .foreground, style: Self.stroke(Self.line))
       context.fill(Self.circle(15.5, 15.5, 2), with: .color(DockInk.red))
 
     case .tasks:
@@ -105,13 +110,13 @@ struct DockGlyph: View, Animatable {
       lines.addPath(Self.circle(8.6, 15, 2.1))
       lines.addLines([CGPoint(x: 12.8, y: 9), CGPoint(x: 17, y: 9)])
       lines.addLines([CGPoint(x: 12.8, y: 15), CGPoint(x: 16, y: 15)])
-      context.stroke(lines, with: .foreground, style: Self.stroke(2.6))
+      context.stroke(lines, with: .foreground, style: Self.stroke(Self.line))
 
     case .newEvent:
       var plus = Path()
       plus.addLines([CGPoint(x: 12, y: 5.5), CGPoint(x: 12, y: 18.5)])
       plus.addLines([CGPoint(x: 5.5, y: 12), CGPoint(x: 18.5, y: 12)])
-      context.stroke(plus, with: .foreground, style: Self.stroke(3.1))
+      context.stroke(plus, with: .foreground, style: Self.stroke(Self.line + 0.5))
       context.fill(Self.circle(19.3, 4.7, 1.7), with: .color(DockInk.red))
 
     case .booking:
@@ -124,10 +129,10 @@ struct DockGlyph: View, Animatable {
       body.addLine(to: CGPoint(x: 20.5, y: 11))
       body.addLines([CGPoint(x: 8, y: 3), CGPoint(x: 8, y: 6.5)])
       body.addLines([CGPoint(x: 15.5, y: 3), CGPoint(x: 15.5, y: 6.5)])
-      context.stroke(body, with: .foreground, style: Self.stroke(2.6))
+      context.stroke(body, with: .foreground, style: Self.stroke(Self.line))
       var clock = Self.circle(17, 17, 4.6)
       clock.addLines([CGPoint(x: 17, y: 15), CGPoint(x: 17, y: 17.2), CGPoint(x: 18.4, y: 18.2)])
-      context.stroke(clock, with: .color(DockInk.red), style: Self.stroke(2.6))
+      context.stroke(clock, with: .color(DockInk.red), style: Self.stroke(Self.line))
     }
   }
 

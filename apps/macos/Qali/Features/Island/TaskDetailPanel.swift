@@ -93,11 +93,12 @@ struct TaskDetailPanel: View {
     let caps = list.capabilities
     let editable = list.writable
     let tint = Palette.event(list.colorKey)
-    return VStack(alignment: .leading, spacing: 12) {
+    let dated = task.parentTaskId == nil || caps.subtasks == "native"
+    return VStack(alignment: .leading, spacing: 10) {
       // On the fields' grid: the back chevron and the tick in the icon
       // column, "Tasks" (or the parent task) and the title in the values'.
       HStack(alignment: .top, spacing: 8) {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 2) {
           TasksBackButton(label: current.parentTitle ?? "Tasks") {
             if let parent = task.parentTaskId { island.open(.task(parent)) } else { island.open(.tasks) }
           }
@@ -122,25 +123,37 @@ struct TaskDetailPanel: View {
         IslandCloseButton(action: island.close)
       }
 
-      VStack(alignment: .leading, spacing: 8) {
-        if task.parentTaskId == nil {
-          FieldRow(dot: tint) {
-            listMenu(task, list: list, editable: editable)
-          }
-        }
-        if task.parentTaskId == nil || caps.subtasks == "native" {
-          FieldRow(symbol: "calendar") {
-            TaskDueRow(task: task, allowsTime: caps.dueTime, editable: editable, zone: zone, navigation: navigation) {
-              tasks.update(task.id, TaskEdit(due: .some($0)), zone: zone)
+      // Things that belong together share a row: where the task lives and
+      // how much it matters; then its date, time and repeat.
+      VStack(alignment: .leading, spacing: 4) {
+        if task.parentTaskId == nil || caps.priority {
+          HStack(spacing: 18) {
+            if task.parentTaskId == nil {
+              FieldRow(dot: tint) { listMenu(task, list: list, editable: editable) }
+                .fixedSize()
+            }
+            if caps.priority {
+              let flag = task.priority > 0 ? "flag.fill" : "flag"
+              if task.parentTaskId == nil {
+                SideField(symbol: flag, tint: priorityTint(task.priority)) { priorityMenu(task, editable: editable) }
+              } else {
+                // First in its row (a subtask has no list): on the grid.
+                FieldRow(symbol: flag, tint: priorityTint(task.priority)) { priorityMenu(task, editable: editable) }
+              }
             }
           }
-          if caps.recurrence, task.dueMs != nil || task.recurrence != nil {
-            FieldRow(symbol: "repeat") { repeatMenu(task, editable: editable) }
-          }
         }
-        if caps.priority {
-          FieldRow(symbol: task.priority > 0 ? "flag.fill" : "flag", tint: priorityTint(task.priority)) {
-            priorityMenu(task, editable: editable)
+        if dated {
+          HStack(spacing: 18) {
+            FieldRow(symbol: "calendar") {
+              TaskDueRow(task: task, allowsTime: caps.dueTime, editable: editable, zone: zone, navigation: navigation) {
+                tasks.update(task.id, TaskEdit(due: .some($0)), zone: zone)
+              }
+            }
+            .fixedSize()
+            if caps.recurrence {
+              SideField(symbol: "repeat") { repeatMenu(task, editable: editable) }
+            }
           }
         }
         if caps.tags, !task.tags.isEmpty {
@@ -153,7 +166,7 @@ struct TaskDetailPanel: View {
         subtasks(current, tint: tint, editable: editable)
       }
 
-      if task.parentTaskId == nil || caps.subtasks == "native" {
+      if dated {
         NotesWell(text: $notes, editable: editable, focus: $focus, field: .notes)
       }
 
@@ -162,6 +175,7 @@ struct TaskDetailPanel: View {
   }
 
   // MARK: Fields
+
 
   private func listMenu(_ task: TaskItem, list: TaskList, editable: Bool) -> some View {
     Menu {
@@ -240,7 +254,7 @@ struct TaskDetailPanel: View {
         Button("Doesn't repeat", role: .destructive) { set(nil) }
       }
     } label: {
-      Text(task.recurrence == nil ? "Doesn't repeat" : summary ?? "Repeats")
+      Text(task.recurrence == nil ? "No repeat" : summary ?? "Repeats")
         .foregroundStyle(task.recurrence == nil ? Palette.mutedForeground : Palette.foreground)
     }
     .fieldMenu(editable: editable)
@@ -302,8 +316,7 @@ struct TaskDetailPanel: View {
         .font(.sans(10.5, .medium))
         .kerning(0.5)
         .foregroundStyle(Palette.mutedForeground)
-        .padding(.top, 6)
-        .padding(.bottom, 4)
+        .padding(.bottom, 2)
       ForEach(current.subtasks) { sub in
         HStack(spacing: FieldRow<EmptyView>.gap) {
           // In the list's colour, as the task's own tick is.
@@ -324,7 +337,7 @@ struct TaskDetailPanel: View {
           }
           .buttonStyle(.plain)
         }
-        .frame(height: 26)
+        .frame(height: 24)
       }
       if editable {
         HStack(spacing: FieldRow<EmptyView>.gap) {
@@ -338,7 +351,7 @@ struct TaskDetailPanel: View {
             .focused($focus, equals: .subtask)
             .onSubmit { addSubtask(to: current.task) }
         }
-        .frame(height: 26)
+        .frame(height: 24)
       }
     }
   }
@@ -433,7 +446,27 @@ private struct FieldRow<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     // One height for every field, chips or not, so they're evenly spaced.
-    .frame(minHeight: 26)
+    .frame(minHeight: 24)
+  }
+}
+
+/// A field in the right-hand column: a smaller icon beside its value.
+private struct SideField<Content: View>: View {
+  let symbol: String
+  var tint: Color?
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    HStack(spacing: 6) {
+      Image(systemName: symbol)
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(tint ?? Palette.mutedForeground)
+        .frame(width: 14)
+      content
+        .font(.sans(TextSize.sm))
+        .lineLimit(1)
+    }
+    .frame(minHeight: 24)
   }
 }
 
@@ -722,7 +755,7 @@ private struct NotesWell: View {
       TextField(editable ? "Add notes" : "No notes", text: $text, axis: .vertical)
         .textFieldStyle(.plain)
         .font(.sans(TextSize.sm))
-        .lineLimit(2...8)
+        .lineLimit(1...8)
         .focused(focus, equals: field)
         .disabled(!editable)
     }

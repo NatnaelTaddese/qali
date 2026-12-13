@@ -1,5 +1,7 @@
 import { cn } from "@qali/ui/lib/utils";
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 
 import { formatReleaseDate, releaseAnchor, releaseHue } from "@/changelog/parse";
 import type { Release, ReleaseItem } from "@/changelog/parse";
@@ -93,6 +95,8 @@ function ChangelogPage() {
 function ReleaseEntry({ release, latest }: { release: Release; latest: boolean }) {
   const anchor = releaseAnchor(release.version);
   const hue = releaseHue(release.version);
+  const barRef = useRef<HTMLDivElement>(null);
+  const stuck = usePinned(barRef);
   return (
     <li
       id={anchor}
@@ -102,7 +106,20 @@ function ReleaseEntry({ release, latest }: { release: Release; latest: boolean }
       {/* On phones a release runs long in one column, so its version and
           date ride along as a bar pinned to the top, on one line; from sm up
           they sit in the left column and stay in view beside the cards. */}
-      <div className="sticky top-0 z-10 -mx-6 flex flex-wrap items-baseline justify-between gap-x-3 bg-background/85 px-6 py-3 backdrop-blur-md sm:top-8 sm:z-auto sm:mx-0 sm:block sm:self-start sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+      <div
+        ref={barRef}
+        data-stuck={stuck || undefined}
+        className="group/bar sticky top-0 z-10 -mx-6 flex flex-wrap items-baseline justify-between gap-x-3 px-6 py-3 sm:top-8 sm:z-auto sm:mx-0 sm:block sm:self-start sm:p-0"
+      >
+        {/* The bar's backing. While pinned it reaches far above the bar, up
+            to the screen's edge: browsers that float their toolbar over the
+            page (in-app browsers, Safari's compact bar) pin a sticky bar
+            just below that toolbar, and the cards scrolling past above it
+            showed through. */}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 bottom-0 -z-10 bg-background/85 backdrop-blur-md group-data-stuck/bar:-top-[50vh] sm:hidden"
+        />
         <h2 id={`${anchor}-title`} className="flex items-center gap-2.5">
           <a
             href={`#${anchor}`}
@@ -154,4 +171,33 @@ function ChangeCard({ item, hue }: { item: ReleaseItem; hue: number }) {
       </p>
     </li>
   );
+}
+
+/** Whether a sticky element is pinned: moved down from where it sits in its
+ * parent. Judged against the parent rather than the viewport, because a
+ * browser with a floating toolbar pins it below the toolbar, not at 0. */
+function usePinned(ref: RefObject<HTMLElement | null>): boolean {
+  const [pinned, setPinned] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    const parent = el?.parentElement;
+    if (!el || !parent) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      setPinned(el.getBoundingClientRect().top - parent.getBoundingClientRect().top > 0.5);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [ref]);
+  return pinned;
 }

@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- The link-preview cards (public/og*.jpg), drawn with the site's own fonts,
+     sky and mascot. Dev only: `vite build` builds index.html alone, so this
+     page never ships. Open /og.html?card=<name> on the dev server, or run
+     `bun run og` to render every card to public/. -->
+<html lang="en" class="light">
+  <head>
+    <meta charset="UTF-8" />
+    <title>qali preview cards</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #ffffff;
+      }
+      .og-mascot {
+        width: 168px;
+      }
+      /* The mascot at rest, as with reduced motion: the off-screen renderer
+         never runs its entry animation, which starts it invisible. */
+      .og-mascot .mascot__idle,
+      .og-mascot .mascot__blink,
+      .og-mascot .mascot__peel {
+        animation: none !important;
+      }
+      .og-mascot .mascot__holo,
+      .og-mascot .mascot__curl,
+      .og-mascot .mascot__crease {
+        animation: none !important;
+        opacity: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/og/main.tsx"></script>
+  </body>
+</html>

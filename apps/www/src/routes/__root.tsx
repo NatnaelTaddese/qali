@@ -6,6 +6,7 @@ import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import { LoadingScreen } from "@qali/ui/components/loading-screen";
 
 import { ThemeProvider } from "@/components/theme-provider";
+import { routeHead } from "@/seo";
 
 import "../index.css";
 
@@ -13,18 +14,7 @@ export interface RouterAppContext {}
 
 export const Route = createRootRouteWithContext<RouterAppContext>()({
   component: RootComponent,
-  head: () => ({
-    meta: [
-      {
-        title: "qali — one place to plan your time",
-      },
-      {
-        name: "description",
-        content:
-          "qali brings your Google calendars, booking links, reminders and time zones into one planner, on the web and on your Mac.",
-      },
-    ],
-  }),
+  head: () => routeHead("/"),
 });
 
 function RootComponent() {

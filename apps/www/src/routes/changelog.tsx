@@ -3,20 +3,11 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { formatReleaseDate, releaseAnchor } from "@/changelog/parse";
 import type { Release } from "@/changelog/parse";
 import { RELEASES } from "@/changelog/releases";
-
-const DESCRIPTION = "Every release of qali for Mac, newest first.";
+import { routeHead } from "@/seo";
 
 export const Route = createFileRoute("/changelog")({
   component: ChangelogPage,
-  head: () => ({
-    meta: [
-      { title: "Changelog — qali for Mac" },
-      { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Changelog — qali for Mac" },
-      { property: "og:description", content: DESCRIPTION },
-      { property: "og:url", content: "https://myqali.com/changelog" },
-    ],
-  }),
+  head: () => routeHead("/changelog"),
 });
 
 function ChangelogPage() {

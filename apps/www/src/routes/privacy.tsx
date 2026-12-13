@@ -1,19 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { LegalPage, LegalSection } from "@/components/legal-page";
+import { routeHead } from "@/seo";
 
 export const Route = createFileRoute("/privacy")({
   component: PrivacyPage,
-  head: () => ({
-    meta: [
-      { title: "Privacy Policy — qali" },
-      {
-        name: "description",
-        content:
-          "How qali accesses, uses, stores, shares, protects, and deletes your Google Calendar and contacts data.",
-      },
-    ],
-  }),
+  head: () => routeHead("/privacy"),
 });
 
 const USER_DATA_POLICY_URL =

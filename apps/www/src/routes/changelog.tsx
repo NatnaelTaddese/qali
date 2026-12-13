@@ -36,15 +36,10 @@ function ChangelogPage() {
           Back
         </Link>
 
-        <header className="mt-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="font-display text-3xl font-medium tracking-tight sm:text-4xl">
-              Changelog
-            </h1>
-            <p className="mt-2 text-[15px] text-muted-foreground">
-              What&rsquo;s new in qali for Mac, release by release.
-            </p>
-          </div>
+        <header className="mt-8 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <h1 className="font-display text-3xl font-medium tracking-tight sm:text-4xl">
+            Changelog
+          </h1>
           <a
             href="/download/mac"
             className="inline-flex h-9 shrink-0 items-center gap-2 self-start rounded-3xl bg-foreground px-4 text-sm font-medium text-background transition-opacity hover:opacity-85 sm:self-auto"
@@ -73,11 +68,6 @@ function ChangelogPage() {
             <ReleaseEntry key={release.version} release={release} latest={index === 0} />
           ))}
         </ol>
-
-        <p className="mt-16 border-t border-border/50 pt-8 text-sm text-muted-foreground">
-          0.1.0 to 0.1.3 were the first test builds. The app checks for updates on its
-          own and shows these notes after each one.
-        </p>
       </div>
 
       <footer className="border-t border-border/50 px-6 py-10">

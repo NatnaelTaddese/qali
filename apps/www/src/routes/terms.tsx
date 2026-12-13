@@ -1,18 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { LegalPage, LegalSection } from "@/components/legal-page";
+import { routeHead } from "@/seo";
 
 export const Route = createFileRoute("/terms")({
   component: TermsPage,
-  head: () => ({
-    meta: [
-      { title: "Terms of Service — qali" },
-      {
-        name: "description",
-        content: "The terms that govern your use of qali.",
-      },
-    ],
-  }),
+  head: () => routeHead("/terms"),
 });
 
 function TermsPage() {

@@ -10,6 +10,7 @@
     "start": "vite",
     "deploy": "wrangler deploy",
     "test": "bun test src",
+    "og": "swift scripts/render-og.swift",
     "check-types": "vite build && tsc --noEmit"
   },
   "dependencies": {

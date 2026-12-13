@@ -21,35 +21,11 @@ import { DrumHeadline } from "@/components/day/drum-headline";
 import { FeatureGrid } from "@/components/features/feature-grid";
 import { useInViewOnce } from "@/components/features/lib";
 import { Mascot } from "@/components/mascot";
-
-const SITE_URL = "https://myqali.com";
-const OG_TITLE = "qali — one place to plan your time";
-const OG_DESCRIPTION =
-  "qali brings your Google calendars, booking links, reminders and time zones into one planner, on the web and on your Mac.";
-// Wire an absolute og:image now; drop the 1200×630 card at public/og.png later.
-const OG_IMAGE = `${SITE_URL}/og.png`;
+import { routeHead } from "@/seo";
 
 export const Route = createFileRoute("/")({
   component: LandingPage,
-  head: () => ({
-    meta: [
-      { property: "og:type", content: "website" },
-      { property: "og:site_name", content: "qali" },
-      { property: "og:url", content: `${SITE_URL}/` },
-      { property: "og:title", content: OG_TITLE },
-      { property: "og:description", content: OG_DESCRIPTION },
-      { property: "og:image", content: OG_IMAGE },
-      {
-        property: "og:image:alt",
-        content: "qali — one place to plan your time, for Google Calendar",
-      },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: OG_TITLE },
-      { name: "twitter:description", content: OG_DESCRIPTION },
-      { name: "twitter:image", content: OG_IMAGE },
-    ],
-    links: [{ rel: "canonical", href: `${SITE_URL}/` }],
-  }),
+  head: () => routeHead("/"),
 });
 
 function LandingPage() {
@@ -390,6 +366,9 @@ function Footer() {
         </div>
         <div className="flex flex-col items-center gap-3 text-sm text-muted-foreground sm:flex-row sm:gap-6">
           <nav className="flex items-center gap-6">
+            <a href="/changelog" className="transition-colors hover:text-foreground">
+              Changelog
+            </a>
             <a href="/privacy" className="transition-colors hover:text-foreground">
               Privacy
             </a>

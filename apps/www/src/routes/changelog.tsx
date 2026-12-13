@@ -97,12 +97,14 @@ function ReleaseEntry({ release, latest }: { release: Release; latest: boolean }
     <li
       id={anchor}
       aria-labelledby={`${anchor}-title`}
-      className="grid gap-3 sm:scroll-mt-8 sm:grid-cols-[10rem_1fr] sm:gap-10"
+      className="grid scroll-mt-8 gap-3 sm:grid-cols-[10rem_1fr] sm:gap-10"
     >
-      {/* On phones a release runs long in one column, so its version and
-          date ride along as a bar pinned to the top, on one line; from sm up
-          they sit in the left column and stay in view beside the cards. */}
-      <div className="sticky top-0 z-10 -mx-6 flex flex-wrap items-baseline justify-between gap-x-3 bg-background/85 px-6 py-3 backdrop-blur-md sm:top-8 sm:z-auto sm:mx-0 sm:block sm:self-start sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+      {/* Phones: version and date share one line above the cards. Not
+          pinned: browsers that float their toolbar over the page (in-app
+          browsers, Safari's compact bar) pin a sticky bar below it, leaving
+          cards showing through above. From sm up they sit in the left
+          column and stay in view beside the cards. */}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 sm:sticky sm:top-8 sm:block sm:self-start">
         <h2 id={`${anchor}-title`} className="flex items-center gap-2.5">
           <a
             href={`#${anchor}`}

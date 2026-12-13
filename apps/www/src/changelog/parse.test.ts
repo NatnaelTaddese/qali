@@ -5,7 +5,11 @@ import { describe, expect, test } from "bun:test";
 import {
   buildReleases,
   compareVersionsDesc,
+  dayParts,
   formatReleaseDate,
+  groupReleases,
+  monthTitle,
+  releaseHue,
   parseNotes,
   releaseAnchor,
 } from "./parse";
@@ -60,4 +64,42 @@ describe("buildReleases", () => {
 test("formats dates as calendar days and versions as anchors", () => {
   expect(formatReleaseDate("2026-12-01")).toBe("December 1, 2026");
   expect(releaseAnchor("0.1.16")).toBe("v0-1-16");
+});
+
+describe("groupReleases", () => {
+  const release = (version: string, date: string | null) => ({ version, date, items: [] });
+
+  test("groups by month, then day, keeping newest first", () => {
+    const groups = groupReleases([
+      release("0.1.13", "2026-11-28"),
+      release("0.1.12", "2026-11-26"),
+      release("0.1.11", "2026-11-26"),
+      release("0.1.9", "2026-10-23"),
+    ]);
+    expect(
+      groups.map((m) => [m.month, m.days.map((d) => [d.date, d.releases.map((r) => r.version)])]),
+    ).toEqual([
+      [
+        "2026-11",
+        [
+          ["2026-11-28", ["0.1.13"]],
+          ["2026-11-26", ["0.1.12", "0.1.11"]],
+        ],
+      ],
+      ["2026-10", [["2026-10-23", ["0.1.9"]]]],
+    ]);
+  });
+
+  test("puts undated releases first, under no month", () => {
+    const groups = groupReleases([release("0.1.17", null), release("0.1.16", "2026-12-12")]);
+    expect(groups.map((m) => m.month)).toEqual([null, "2026-12"]);
+  });
+});
+
+test("day header parts, month titles and hues", () => {
+  expect(dayParts("2026-12-12")).toEqual({ weekday: "SAT", day: 12, long: "December 12, 2026" });
+  expect(monthTitle("2026-12", 2026)).toBe("December");
+  expect(monthTitle("2026-12", 2027)).toBe("December 2026");
+  expect(releaseHue("0.1.16")).toBe(1);
+  expect(releaseHue("0.1.9")).toBe(2);
 });

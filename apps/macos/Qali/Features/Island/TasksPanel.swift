@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The island's Tasks face: a quick-add line, then what is overdue, due
-/// today and undated in the Inbox, or (Upcoming) the next seven days. Rows
+/// today and undated in any list, or (Upcoming) the next seven days. Rows
 /// tick off in place; a click opens the task in the island.
 struct TasksPanel: View {
   let island: Island
@@ -12,6 +12,9 @@ struct TasksPanel: View {
   let navigation: CalendarNavigation
 
   @AppStorage("tasksPanelTab") private var tab = Tab.today
+  /// The lists turned on or off for No date, as "id=1,id=0"; a list not
+  /// named takes the default (see `inNoDate`).
+  @AppStorage("noDateLists") private var noDateChoices = ""
   @State private var text = ""
   @State private var adding = false
   @FocusState private var focused: Bool
@@ -73,7 +76,7 @@ struct TasksPanel: View {
       text, now: now, zone: zone, lists: tasks.writableLists.map(\.name), use24h: navigation.use24h,
       offersNewList: true
     )
-    let sections = tasks.sections(now: now, zone: zone)
+    let sections = tasks.sections(now: now, zone: zone, undatedFrom: inNoDate)
     let shown = panelSections(sections, now: now)
     let order = shown.filter { !$0.rows.isEmpty || $0.keepTitle }.flatMap(\.rows).map(\.id)
     VStack(alignment: .leading, spacing: 10) {
@@ -93,7 +96,13 @@ struct TasksPanel: View {
           }
           ForEach(shown) { section in
             if !section.rows.isEmpty || section.keepTitle {
-              SectionTitle(text: section.title, count: section.count, tint: section.tint)
+              HStack(alignment: .center, spacing: 0) {
+                SectionTitle(text: section.title, count: section.count, tint: section.tint)
+                if section.id == "undated" {
+                  Spacer(minLength: 0)
+                  noDateFilter.padding(.top, 8)
+                }
+              }
                 // Room under the title when the gap opens in a section with
                 // no other rows.
                 .padding(.bottom, gap?.section == section.id && section.rows.allSatisfy { $0.id == dragId } ? TaskRow.height : 0)
@@ -178,6 +187,8 @@ struct TasksPanel: View {
           .transition(.identity)
       }
     }
+    // Each list's undated tasks, for No date.
+    .task(id: tasks.lists.map(\.id) + [noDateChoices]) { tasks.followLists(shown: inNoDate) }
     .task {
       // Typing starts at once, as in search (see SearchPanel).
       for delay in [50, 150, 300] {
@@ -194,7 +205,7 @@ struct TasksPanel: View {
         let parts = (UserDefaults.standard.string(forKey: "QaliPanelDrop") ?? "").split(separator: "|")
         guard parts.count == 3, let index = Int(parts[2]) else { return }
         try? await Task.sleep(for: .seconds(2))
-        let shown = panelSections(tasks.sections(now: .now, zone: zone), now: .now)
+        let shown = panelSections(tasks.sections(now: .now, zone: zone, undatedFrom: inNoDate), now: .now)
         guard let task = tasks.rows.first(where: { $0.title == String(parts[0]) }),
           let section = shown.first(where: { $0.id == String(parts[1]) })
         else { return }
@@ -276,8 +287,9 @@ struct TasksPanel: View {
           day: today, keepTitle: !sections.overdue.isEmpty
         ),
         PanelSection(
-          id: "inbox", title: "No date · Inbox", count: sections.undated.count { !$0.isDone },
-          rows: sections.undated, day: nil
+          id: "undated", title: "No date", count: sections.undated.count { !$0.isDone },
+          // Kept, filter and all, so lists turned off can come back on.
+          rows: sections.undated, day: nil, keepTitle: true
         ),
       ]
     case .upcoming:
@@ -497,7 +509,7 @@ struct TasksPanel: View {
 
   /// Where a task let go at `point` would go: the section under it, and the
   /// gap between the rows nearest it. Nil over the header, over Overdue,
-  /// and in Inbox for a task with a date.
+  /// and in No date for a task with a date.
   private func target(at point: CGPoint, for task: TaskItem, in sections: [PanelSection]) -> TaskInsertion? {
     let frames = frozen ?? layout.without(task.id)
     guard frames.viewport.contains(point) else { return nil }
@@ -522,7 +534,7 @@ struct TasksPanel: View {
 
   private func accepts(_ section: PanelSection, _ task: TaskItem) -> Bool {
     guard tasks.canSchedule(task), !section.overdue else { return false }
-    if section.day == nil { return task.dueMs == nil && tasks.list(id: task.listId)?.isInbox == true }
+    if section.day == nil { return task.dueMs == nil }
     return true
   }
 
@@ -542,15 +554,18 @@ struct TasksPanel: View {
         }
       }
     }
+    // No date holds every list's undated tasks; a task is ordered among its
+    // own list's.
+    let peer = { (other: TaskItem) in section.day != nil || other.listId == task.listId }
     let others = section.rows.filter { $0.id != task.id }
-    let prev = others[..<target.index].last(where: \.isUntimed)?.id
-    let next = others[target.index...].first(where: \.isUntimed)?.id
+    let prev = others[..<target.index].last { $0.isUntimed && peer($0) }?.id
+    let next = others[target.index...].first { $0.isUntimed && peer($0) }?.id
     if due == nil {
       // Already on this day: only an untimed task has an order to change.
       guard task.isUntimed else { return }
       let index = section.rows.firstIndex { $0.id == task.id } ?? 0
-      let wasPrev = section.rows[..<index].last(where: \.isUntimed)?.id
-      let wasNext = section.rows[(index + 1)...].first(where: \.isUntimed)?.id
+      let wasPrev = section.rows[..<index].last { $0.isUntimed && peer($0) }?.id
+      let wasNext = section.rows[(index + 1)...].first { $0.isUntimed && peer($0) }?.id
       guard prev != wasPrev || next != wasNext else { return }
     }
     tasks.place(task, due: due, prev: prev, next: next, zone: zone)
@@ -565,9 +580,66 @@ struct TasksPanel: View {
       }
       if !task.isAllDay { return zone.format(Date(ms: dueMs), timePattern(use24h: navigation.use24h)) }
     }
-    // Undated Inbox rows sit under their own heading.
+    // The Inbox goes unsaid; other lists name themselves.
     guard let list = tasks.list(id: task.listId), !list.isInbox else { return "" }
     return list.name
+  }
+
+  // MARK: No date's lists
+
+  private var noDateOverrides: [String: Bool] {
+    Dictionary(
+      noDateChoices.split(separator: ",").compactMap { pair -> (String, Bool)? in
+        let parts = pair.split(separator: "=")
+        guard parts.count == 2 else { return nil }
+        return (String(parts[0]), parts[1] == "1")
+      },
+      uniquingKeysWith: { _, last in last })
+  }
+
+  /// Whether `list`'s undated tasks show under No date: as chosen, else on,
+  /// except Todoist's, whose projects often hold a long undated backlog.
+  private func inNoDate(_ list: TaskList) -> Bool {
+    noDateOverrides[list.id] ?? Self.noDateDefault(list)
+  }
+
+  private static func noDateDefault(_ list: TaskList) -> Bool { list.provider != "todoist" }
+
+  private func setInNoDate(_ list: TaskList, _ on: Bool) {
+    var overrides = noDateOverrides
+    overrides[list.id] = on == Self.noDateDefault(list) ? nil : on
+    noDateChoices = overrides.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value ? 1 : 0)" }
+      .joined(separator: ",")
+  }
+
+  /// The filter beside No date's title: a list per line, ticked when its
+  /// undated tasks show. It inks darker once the lists differ from the
+  /// default.
+  private var noDateFilter: some View {
+    let lists = tasks.lists
+    let filtered = lists.contains { inNoDate($0) != Self.noDateDefault($0) }
+    return Menu {
+      Section("Show undated tasks from") {
+        ForEach(lists) { list in
+          Toggle(
+            list.provider == "todoist" ? "\(list.name) · Todoist" : list.name,
+            isOn: Binding(get: { inNoDate(list) }, set: { setInNoDate(list, $0) })
+          )
+        }
+      }
+    } label: {
+      Glyph("line.3.horizontal.decrease", size: 11)
+        .foregroundStyle(filtered ? Palette.foreground : Palette.mutedForeground)
+        .frame(width: 24, height: 18)
+        .contentShape(.rect)
+    }
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .padding(.trailing, 4)
+    .help("Lists shown under No date")
+    .accessibilityLabel("Lists shown under No date")
   }
 
   private func note(_ text: String) -> some View {
@@ -795,7 +867,7 @@ private struct PanelSection: Identifiable {
   let count: Int?
   var tint: Color = Palette.mutedForeground
   var rows: [TaskItem]
-  /// The day a task dropped here is due; nil for Overdue and the Inbox.
+  /// The day a task dropped here is due; nil for Overdue and No date.
   let day: Date?
   var overdue = false
   /// Shown even with no rows, as somewhere to drop.

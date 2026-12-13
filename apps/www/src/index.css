@@ -448,18 +448,6 @@
   }
 }
 
-/* The changelog's day rows: the calendar's faint hour lines behind the
- * cards, one per 3.25rem, after the hairline that opens the day. */
-.schedule-hours {
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent calc(3.25rem - 1px),
-    color-mix(in oklab, var(--border) 55%, transparent) calc(3.25rem - 1px),
-    color-mix(in oklab, var(--border) 55%, transparent) 3.25rem
-  );
-}
-
 /* --- Legal pages (/privacy, /terms) --------------------------------------
  * A light prose layer scoped to the policy documents. The surrounding layout
  * sets the base text color; these rules only handle inline elements so the

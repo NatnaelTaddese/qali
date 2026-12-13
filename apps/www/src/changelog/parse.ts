@@ -82,62 +82,6 @@ export function releaseAnchor(version: string): string {
   return `v${version.replaceAll(".", "-")}`;
 }
 
-export interface ReleaseDay {
-  /** ISO date, or null for releases with no date yet. */
-  date: string | null;
-  releases: Release[];
-}
-
-export interface ReleaseMonth {
-  /** "2026-12", or null for the undated releases. */
-  month: string | null;
-  days: ReleaseDay[];
-}
-
-/** Groups newest-first releases the way the calendar's agenda does: by
- * month, then by day, keeping their order. Undated releases (a version
- * whose date isn't filled in yet) come first, under no month. */
-export function groupReleases(releases: Release[]): ReleaseMonth[] {
-  const months: ReleaseMonth[] = [];
-  for (const release of releases) {
-    const month = release.date ? release.date.slice(0, 7) : null;
-    let group = months.find((m) => m.month === month);
-    if (!group) {
-      group = { month, days: [] };
-      if (month === null) months.unshift(group);
-      else months.push(group);
-    }
-    let day = group.days.find((d) => d.date === release.date);
-    if (!day) {
-      day = { date: release.date, releases: [] };
-      group.days.push(day);
-    }
-    day.releases.push(release);
-  }
-  return months;
-}
-
-/** The parts of an ISO date the day header shows, read as a calendar date. */
-export function dayParts(iso: string): { weekday: string; day: number; long: string } {
-  const [y, m, d] = iso.split("-").map(Number);
-  const date = new Date(Date.UTC(y!, m! - 1, d!));
-  return {
-    weekday: date.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }).toUpperCase(),
-    day: d!,
-    long: formatReleaseDate(iso),
-  };
-}
-
-/** "December", with the year when it isn't `currentYear`, as the calendar's title. */
-export function monthTitle(month: string, currentYear: number): string {
-  const [y, m] = month.split("-").map(Number);
-  const name = new Date(Date.UTC(y!, m! - 1, 1)).toLocaleDateString("en-US", {
-    month: "long",
-    timeZone: "UTC",
-  });
-  return y === currentYear ? name : `${name} ${y}`;
-}
-
 /** The calendar event colour (--event-1 … --event-8) a version wears, the
  * same on every visit. */
 export function releaseHue(version: string): number {

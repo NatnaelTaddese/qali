@@ -1,0 +1,152 @@
+import { Link, createFileRoute } from "@tanstack/react-router";
+
+import { formatReleaseDate, releaseAnchor } from "@/changelog/parse";
+import type { Release } from "@/changelog/parse";
+import { RELEASES } from "@/changelog/releases";
+
+const DESCRIPTION = "Every release of qali for Mac, newest first.";
+
+export const Route = createFileRoute("/changelog")({
+  component: ChangelogPage,
+  head: () => ({
+    meta: [
+      { title: "Changelog — qali for Mac" },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: "Changelog — qali for Mac" },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:url", content: "https://myqali.com/changelog" },
+    ],
+  }),
+});
+
+function ChangelogPage() {
+  return (
+    <main className="min-h-svh bg-background text-foreground">
+      <div className="mx-auto max-w-4xl px-6 py-12 sm:py-16">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="size-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+            focusable="false"
+          >
+            <path d="M19 12H5" />
+            <path d="m12 19-7-7 7-7" />
+          </svg>
+          Back
+        </Link>
+
+        <header className="mt-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="font-display text-3xl font-medium tracking-tight sm:text-4xl">
+              Changelog
+            </h1>
+            <p className="mt-2 text-[15px] text-muted-foreground">
+              What&rsquo;s new in qali for Mac, release by release.
+            </p>
+          </div>
+          <a
+            href="/download/mac"
+            className="inline-flex h-9 shrink-0 items-center gap-2 self-start rounded-3xl bg-foreground px-4 text-sm font-medium text-background transition-opacity hover:opacity-85 sm:self-auto"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="size-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+              focusable="false"
+            >
+              <path d="M12 4v11" />
+              <path d="m7 10 5 5 5-5" />
+              <path d="M5 20h14" />
+            </svg>
+            Download for Mac
+          </a>
+        </header>
+
+        <ol className="mt-14 space-y-14">
+          {RELEASES.map((release, index) => (
+            <ReleaseEntry key={release.version} release={release} latest={index === 0} />
+          ))}
+        </ol>
+
+        <p className="mt-16 border-t border-border/50 pt-8 text-sm text-muted-foreground">
+          0.1.0 to 0.1.3 were the first test builds. The app checks for updates on its
+          own and shows these notes after each one.
+        </p>
+      </div>
+
+      <footer className="border-t border-border/50 px-6 py-10">
+        <div className="mx-auto flex max-w-4xl flex-col items-center gap-3 text-center text-sm text-muted-foreground sm:flex-row sm:justify-between sm:text-left">
+          <nav className="flex items-center gap-6">
+            <Link to="/changelog" className="transition-colors hover:text-foreground">
+              Changelog
+            </Link>
+            <Link to="/privacy" className="transition-colors hover:text-foreground">
+              Privacy
+            </Link>
+            <Link to="/terms" className="transition-colors hover:text-foreground">
+              Terms
+            </Link>
+          </nav>
+          <span>© {new Date().getFullYear()} qali</span>
+        </div>
+      </footer>
+    </main>
+  );
+}
+
+function ReleaseEntry({ release, latest }: { release: Release; latest: boolean }) {
+  const anchor = releaseAnchor(release.version);
+  return (
+    <li
+      id={anchor}
+      aria-labelledby={`${anchor}-title`}
+      className="grid scroll-mt-8 gap-4 sm:grid-cols-[10rem_1fr] sm:gap-10"
+    >
+      <div className="sm:sticky sm:top-8 sm:self-start">
+        <h2 id={`${anchor}-title`} className="flex items-center gap-2.5">
+          <a
+            href={`#${anchor}`}
+            className="font-display text-xl font-medium tracking-tight tabular-nums transition-opacity hover:opacity-70"
+          >
+            {release.version}
+          </a>
+          {latest ? (
+            <span className="rounded-full border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground">
+              Latest
+            </span>
+          ) : null}
+        </h2>
+        {release.date ? (
+          <time dateTime={release.date} className="mt-1 block text-sm text-muted-foreground">
+            {formatReleaseDate(release.date)}
+          </time>
+        ) : null}
+      </div>
+
+      <ul className="space-y-5">
+        {release.items.map((item, i) => (
+          <li key={i} className="text-[15px] leading-relaxed text-muted-foreground">
+            {item.title ? (
+              <span className="font-medium text-foreground">{item.title} </span>
+            ) : null}
+            {item.body}
+          </li>
+        ))}
+      </ul>
+    </li>
+  );
+}

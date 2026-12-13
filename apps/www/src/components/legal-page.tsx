@@ -49,6 +49,9 @@ export function LegalPage({
       <footer className="border-t border-border/50 px-6 py-10">
         <div className="mx-auto flex max-w-3xl flex-col items-center gap-3 text-center text-sm text-muted-foreground sm:flex-row sm:justify-between sm:text-left">
           <nav className="flex items-center gap-6">
+            <Link to="/changelog" className="transition-colors hover:text-foreground">
+              Changelog
+            </Link>
             <Link to="/privacy" className="transition-colors hover:text-foreground">
               Privacy
             </Link>

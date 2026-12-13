@@ -390,6 +390,9 @@ function Footer() {
         </div>
         <div className="flex flex-col items-center gap-3 text-sm text-muted-foreground sm:flex-row sm:gap-6">
           <nav className="flex items-center gap-6">
+            <a href="/changelog" className="transition-colors hover:text-foreground">
+              Changelog
+            </a>
             <a href="/privacy" className="transition-colors hover:text-foreground">
               Privacy
             </a>

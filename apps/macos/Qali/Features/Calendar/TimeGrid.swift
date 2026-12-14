@@ -47,6 +47,12 @@ struct TimeGrid: View {
   @State private var pinch = HourPinchAnchor()
 
   @Environment(Island.self) private var island
+  /// Absent where the grid is shown without the app's model (previews).
+  @Environment(ActivityRecorder.self) private var activity: ActivityRecorder?
+  /// While the activity strip's hover card is up, the strip draws above the
+  /// now lines (today's and the faint one across the week) and the ghosts, so
+  /// nothing cuts through the card.
+  @State private var activityRaised = false
   @Environment(\.railWidth) private var gutter
   @Environment(\.railCollapsed) private var railCollapsed
 
@@ -199,6 +205,19 @@ struct TimeGrid: View {
                     )
                     .opacity(painting ? 0.45 : 1)
                     .allowsHitTesting(!painting)
+                    // In the free gutter left of the cards, and over them, so
+                    // a block grown under the pointer overlaps a card's edge
+                    // rather than slipping under it.
+                    if let activity, activity.showsStrip, !painting {
+                      ActivityStrip(
+                        days: strip, column: column, dayHeight: hour * 24, visible: visible, navigation: navigation,
+                        activity: activity, raised: $activityRaised,
+                        during: { block, day in
+                          activityDuring(block, in: buckets.timedByDay.indices.contains(day) ? buckets.timedByDay[day] : [])
+                        }
+                      )
+                      .zIndex(activityRaised ? 1 : 0)
+                    }
                     if painting {
                       AvailabilityLayer(days: strip, column: column, dayHeight: hour * 24, navigation: navigation, booking: data.booking)
                     }
@@ -245,6 +264,9 @@ struct TimeGrid: View {
                   .coordinateSpace(.named(EventDrag.space))
                 }
               }
+              // The activity hover card must also clear the now marker's faint
+              // line across the week, drawn out here over the days.
+              .zIndex(activityRaised ? 1 : 0)
               // Over the strip, so cards swiped past the rail slide under it;
               // carried on above midnight like the day dividers.
               RailEdge()
@@ -1641,3 +1663,19 @@ private struct CreateGhost: View {
   }
 }
 
+extension TimeGrid {
+  /// The timed event a block of activity mostly fell in: the one it overlaps
+  /// most, if that covers at least half the block.
+  fileprivate func activityDuring(_ block: ActivityBlock, in events: [CalendarEvent]) -> ActivityDuring? {
+    func overlap(_ event: CalendarEvent) -> Double {
+      max(min(event.endMs, block.endMs) - max(event.startMs, block.startMs), 0)
+    }
+    guard let event = events.max(by: { overlap($0) < overlap($1) }), overlap(event) >= block.duration / 2 else {
+      return nil
+    }
+    let pattern = timePattern(use24h: navigation.use24h, withDayPeriod: true)
+    let start = navigation.zone.format(Date(timeIntervalSince1970: event.startMs / 1000), pattern)
+    let end = navigation.zone.format(Date(timeIntervalSince1970: event.endMs / 1000), pattern)
+    return ActivityDuring(title: event.title, range: "\(start) – \(end)", color: Palette.event(data.colorKey(for: event)))
+  }
+}

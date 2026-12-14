@@ -7,6 +7,13 @@ import SwiftUI
 /// block under the pointer was made of; the card follows the pointer from bar
 /// to bar. A click opens the same detail in a popover, where apps can be
 /// moved to another category.
+///
+/// Visits shorter than a few minutes fold into the block around them as
+/// quick checks (`ActivityLayout.smoothed`), more of them the shorter the
+/// hours are drawn. A block whose checks took a fifth of it wears a thin
+/// edge in their colour. The day view, with room to spare, gives the strip
+/// a lane of its own (`dayLane`): wider bars, a nub left of the bar for each
+/// quick check and the main app's icon beside blocks tall enough for it.
 struct ActivityStrip: View {
   let days: [Date]
   let column: CGFloat
@@ -45,14 +52,29 @@ struct ActivityStrip: View {
     let start: Double
   }
 
-  /// Resting, a sliver inside the gutter.
-  static let width: CGFloat = 5
-  static let inset: CGFloat = 3.5
-  /// The rest of the day under the pointer: the gutter's width.
-  static let awakeWidth: CGFloat = 8
-  /// The block under the pointer, or whose popover is open.
-  static let liftedWidth: CGFloat = 14
-  static let awakeInset: CGFloat = 2
+  /// How the bars sit in a column's free strip.
+  struct Lane {
+    /// Resting, and its distance from the column's edge.
+    let width: CGFloat
+    let inset: CGFloat
+    /// The rest of the day under the pointer.
+    let awakeWidth: CGFloat
+    let awakeInset: CGFloat
+    /// The block under the pointer, or whose popover is open.
+    let liftedWidth: CGFloat
+    /// The main app's icon beside tall blocks.
+    let icons: Bool
+
+    var iconX: CGFloat { inset + liftedWidth + 6 }
+  }
+
+  /// The week: a sliver in the cards' 12pt gutter (`eventLeftGutter`).
+  static let weekLane = Lane(width: 5, inset: 3.5, awakeWidth: 8, awakeInset: 2, liftedWidth: 14, icons: false)
+  /// The day: a lane of its own, the cards moved over to make room.
+  static let wideLane = Lane(width: 10, inset: 8, awakeWidth: 12, awakeInset: 8, liftedWidth: 16, icons: true)
+  /// The day view's gutter left of the cards: the bars, then the icons.
+  static let dayLane: CGFloat = 50
+  static let iconSize: CGFloat = 16
   /// Clickable room around a mark, sideways and (for thin blocks) up and down.
   static let pad: CGFloat = 2
   static let minimumHitHeight: CGFloat = 8
@@ -63,6 +85,12 @@ struct ActivityStrip: View {
   /// sits (stroke plus the gap to the bar).
   static let ringWidth: CGFloat = 2
   static let ringOffset: CGFloat = 3.5
+  /// Shorter than this on screen (a bar of 5pt once the gap between blocks
+  /// is taken off), a visit folds into its neighbour, however long it was;
+  /// zoomed in, the floor is `ActivityLayout.quickCheckMs`.
+  static let minimumBlockHeight: CGFloat = 7
+  /// A quick check's nub in the day view, just right of the bar.
+  static let nubSize = CGSize(width: 3, height: 2)
   /// How long the card waits after the pointer leaves the bars.
   static let linger: Duration = .milliseconds(350)
   /// How long the pointer must stay on the strip before the card first
@@ -72,11 +100,13 @@ struct ActivityStrip: View {
 
   var body: some View {
     let hour = dayHeight / 24
+    let detailed = navigation.view == .day
+    let lane = detailed ? Self.wideLane : Self.weekLane
     ZStack(alignment: .topLeading) {
       ForEach(Array(days.enumerated()), id: \.element) { index, day in
         let start = day.ms
         let awake = hovered?.day == index || selected?.day == index
-        ForEach(activity.blocks(from: start, to: start + ActivityLog.dayMs)) { block in
+        ForEach(blocks(on: index)) { block in
           let key = Selection(day: index, start: block.startMs)
           let lifted = hovered == key || selected == key
           // Each mark gives up a point at either end, so neighbours read as
@@ -84,8 +114,8 @@ struct ActivityStrip: View {
           let span = (block.endMs - block.startMs) / 3_600_000 * hour
           let height = max(span - Self.gap, lifted ? 4 : 1.5)
           let top = (block.startMs - start) / 3_600_000 * hour + (span - height) / 2
-          let width = lifted ? Self.liftedWidth : awake ? Self.awakeWidth : Self.width
-          let lead = awake ? Self.awakeInset : Self.inset
+          let width = lifted ? lane.liftedWidth : awake ? lane.awakeWidth : lane.width
+          let lead = awake ? lane.awakeInset : lane.inset
           // Thin blocks get a taller target, centred on the mark.
           let slack = max((Self.minimumHitHeight - height) / 2, 0)
           Button {
@@ -94,9 +124,16 @@ struct ActivityStrip: View {
             arming?.cancel()
             arming = nil
           } label: {
-            let corner: CGFloat = lifted ? 4 : awake ? 2.5 : 1.5
+            let corner: CGFloat = lifted ? 4 : awake || detailed ? 2.5 : 1.5
             RoundedRectangle(cornerRadius: corner, style: .continuous)
               .fill(block.category.color)
+              // Mixed: the second category down the bar's right edge.
+              .overlay(alignment: .trailing) {
+                if let mixed = block.mixed {
+                  Rectangle().fill(mixed.color).frame(width: max(width * 0.3, 1.5))
+                }
+              }
+              .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
               .brightness(lifted ? 0.06 : 0)
               .shadow(color: .black.opacity(lifted ? 0.35 : 0), radius: lifted ? 3 : 0, y: lifted ? 1 : 0)
               .frame(width: width, height: height)
@@ -110,13 +147,16 @@ struct ActivityStrip: View {
                     .transition(.opacity.combined(with: .scale(scale: 1.15)))
                 }
               }
+              .overlay(alignment: .topLeading) {
+                if detailed { nubs(block, trim: (span - height) / 2, hour: hour) }
+              }
               .padding(.horizontal, Self.pad)
               .padding(.vertical, slack)
               .contentShape(.rect)
           }
           .buttonStyle(.plain)
           .onHover { inside in hover(key, inside) }
-          .accessibilityLabel("\(block.category.title), \(range(block)), \(activityDuration(block.duration))")
+          .accessibilityLabel("\(block.category.title), \(range(block)), \(activityDuration(block.activeMs))")
           .popover(
             isPresented: Binding(
               get: { selected == key },
@@ -131,6 +171,15 @@ struct ActivityStrip: View {
           }
           .offset(x: CGFloat(index) * column + lead - Self.pad, y: top - slack)
           .zIndex(lifted ? 2 : awake ? 1 : 0)
+
+          // The app the block was mostly spent in, level with its top.
+          if lane.icons, height >= Self.iconSize + 2, let app = block.apps.first {
+            AppIcon(bundleId: app.bundleId, name: app.name, size: Self.iconSize)
+              .opacity(lifted ? 1 : 0.85)
+              .offset(x: CGFloat(index) * column + lane.iconX, y: top + 1)
+              .allowsHitTesting(false)
+              .accessibilityHidden(true)
+          }
         }
       }
 
@@ -196,7 +245,7 @@ struct ActivityStrip: View {
         let index = today + Int(parts[0])
         guard days.indices.contains(index) else { return }
         let at = days[index].ms + parts[1] * 3_600_000
-        let blocks = activity.blocks(from: days[index].ms, to: days[index].ms + ActivityLog.dayMs)
+        let blocks = blocks(on: index)
         guard let block = blocks.first(where: { $0.startMs <= at && at < $0.endMs }) else { return }
         let key = Selection(day: index, start: block.startMs)
         if UserDefaults.standard.bool(forKey: "QaliActivitySelect") {
@@ -241,17 +290,41 @@ struct ActivityStrip: View {
 
   private func block(for key: Selection) -> ActivityBlock? {
     guard days.indices.contains(key.day) else { return nil }
-    let start = days[key.day].ms
-    return activity.blocks(from: start, to: start + ActivityLog.dayMs).first { $0.startMs == key.start }
+    return blocks(on: key.day).first { $0.startMs == key.start }
+  }
+
+  /// A day's blocks, with visits too short to see at this hour height
+  /// folded in as quick checks.
+  private func blocks(on index: Int) -> [ActivityBlock] {
+    let start = days[index].ms
+    let msPerPoint = ActivityLog.dayMs / max(dayHeight, 1)
+    let minimum = max(ActivityLayout.quickCheckMs, Double(Self.minimumBlockHeight) * msPerPoint)
+    return activity.blocks(from: start, to: start + ActivityLog.dayMs, minimumMs: minimum)
+  }
+
+  /// A nub per quick check in `block`, level with its middle, just left of
+  /// the bar (drawn `trim` below the block's start), in the check's colour.
+  private func nubs(_ block: ActivityBlock, trim: CGFloat, hour: CGFloat) -> some View {
+    ZStack(alignment: .topLeading) {
+      ForEach(block.checks, id: \.startMs) { check in
+        let middle = ((check.startMs + check.endMs) / 2 - block.startMs) / 3_600_000 * hour
+        Capsule()
+          .fill(check.category.color)
+          .frame(width: Self.nubSize.width, height: Self.nubSize.height)
+          .offset(x: -Self.nubSize.width - 2, y: middle - trim - Self.nubSize.height / 2)
+      }
+    }
+    .allowsHitTesting(false)
   }
 
   /// Where the card goes: beside the lifted bar, level with its top, on the
-  /// side with room (the right, except in the page's last column), kept
-  /// inside the day.
+  /// side with room (the right, except in the page's last column when it is
+  /// too narrow for the card), kept inside the day.
   private func cardPlace(for key: Selection, block: ActivityBlock, hour: CGFloat) -> (origin: CGPoint, leftOfBar: Bool) {
     let columnX = CGFloat(key.day) * column
-    let left = key.day >= visible.upperBound - 1
-    let x = left ? columnX - Self.cardWidth - 6 : columnX + Self.awakeInset + Self.liftedWidth + 8
+    let left = key.day >= visible.upperBound - 1 && column < Self.cardWidth + Self.dayLane + 24
+    let besideBar = navigation.view == .day ? Self.dayLane + 4 : Self.weekLane.awakeInset + Self.weekLane.liftedWidth + 8
+    let x = left ? columnX - Self.cardWidth - 6 : columnX + besideBar
     let estimate = cardHeight
     let top = (block.startMs - days[key.day].ms) / 3_600_000 * hour - 10
     return (CGPoint(x: x, y: min(max(top, 4), max(dayHeight - estimate - 4, 4))), left)
@@ -263,4 +336,10 @@ struct ActivityStrip: View {
     let to = navigation.zone.format(Date(timeIntervalSince1970: block.endMs / 1000), pattern)
     return "\(from) – \(to)"
   }
+}
+
+extension EnvironmentValues {
+  /// The free strip left of each day column's cards (`eventLeftGutter`,
+  /// or the activity lane in the day view), for everything placed there.
+  @Entry var eventGutter: CGFloat = CGFloat(eventLeftGutter)
 }

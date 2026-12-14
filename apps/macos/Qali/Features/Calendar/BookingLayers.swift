@@ -16,6 +16,7 @@ struct BookingBlocks: View {
   let data: CalendarData
 
   @Environment(Island.self) private var island
+  @Environment(\.eventGutter) private var gutter
 
   private struct Piece: Identifiable {
     let id: String
@@ -38,8 +39,8 @@ struct BookingBlocks: View {
         ) {
           island.open(.bookingRequest(piece.booking))
         }
-        .frame(width: max(column - eventLeftGutter - 4, 0), height: height)
-        .offset(x: CGFloat(piece.dayIndex) * column + eventLeftGutter + 2, y: top)
+        .frame(width: max(column - gutter - 4, 0), height: height)
+        .offset(x: CGFloat(piece.dayIndex) * column + gutter + 2, y: top)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

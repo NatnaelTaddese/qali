@@ -373,6 +373,8 @@ struct TaskDropGhost: View {
   let dayHeight: CGFloat
   let navigation: CalendarNavigation
 
+  @Environment(\.eventGutter) private var gutter
+
   var body: some View {
     ZStack(alignment: .topLeading) {
       if let range = preview.range,
@@ -388,7 +390,7 @@ struct TaskDropGhost: View {
         .padding(.horizontal, 7)
         .padding(.vertical, 3)
         .frame(
-          width: max(column - eventLeftGutter - 4, 0),
+          width: max(column - gutter - 4, 0),
           height: max(CGFloat((range.endMs - range.startMs) / msPerDay) * dayHeight - 2, 18),
           alignment: .topLeading
         )
@@ -397,7 +399,7 @@ struct TaskDropGhost: View {
         .overlay { shape.strokeBorder(Palette.primary.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])) }
         .clipShape(shape)
         .offset(
-          x: CGFloat(index) * column + eventLeftGutter + 2,
+          x: CGFloat(index) * column + gutter + 2,
           y: CGFloat((range.startMs - days[index].ms) / msPerDay) * dayHeight + 1
         )
       }

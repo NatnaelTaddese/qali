@@ -52,6 +52,7 @@ struct ActivityBlockDetail: View {
               .font(.sans(TextSize.xs))
           }
         }
+        if !block.checks.isEmpty { quickChecks }
       }
       .foregroundStyle(Palette.mutedForeground)
     }
@@ -70,10 +71,33 @@ struct ActivityBlockDetail: View {
         .font(.sans(TextSize.xs))
         .foregroundStyle(Palette.mutedForeground)
       Spacer(minLength: 12)
-      Text(activityDuration(block.duration))
+      Text(activityDuration(block.activeMs))
         .font(.sans(TextSize.sm))
         .monospacedDigit()
         .foregroundStyle(Palette.mutedForeground)
+    }
+  }
+
+  /// The visits folded into the block, busiest apps first: "3 quick
+  /// checks · Telegram 1m, Discord <1m".
+  private var quickChecks: some View {
+    var times: [String: (name: String, ms: Double)] = [:]
+    for app in block.checks.flatMap(\.apps) { times[app.bundleId, default: (app.name, 0)].ms += app.ms }
+    let apps = times.values.sorted { $0.ms > $1.ms }.prefix(3)
+      .map { "\($0.name) \(activityDuration($0.ms))" }
+      .joined(separator: ", ")
+    let count = block.checks.count
+    return HStack(alignment: .firstTextBaseline, spacing: 7) {
+      // One mark per category checked, like the bar's nubs.
+      HStack(spacing: 2) {
+        ForEach(Array(Set(block.checks.map(\.category))).sorted { $0.title < $1.title }, id: \.self) { category in
+          Capsule().fill(category.color).frame(width: 3, height: 8)
+        }
+      }
+      (Text(count == 1 ? "1 quick check" : "\(count) quick checks").foregroundStyle(Palette.foreground)
+        + Text(" · \(apps)"))
+        .font(.sans(TextSize.xs))
+        .lineLimit(2)
     }
   }
 
@@ -94,7 +118,7 @@ struct ActivityBlockDetail: View {
       AppIcon(bundleId: app.bundleId, name: app.name, size: 16)
       if let categories {
         Menu {
-          ForEach(ActivityCategory.allCases) { category in
+          ForEach(categories.all) { category in
             Button {
               categories.set(category, for: app.bundleId)
             } label: {
@@ -158,7 +182,11 @@ struct ActivityRibbon: View {
             let last = index == block.stints.count - 1
             let length = (stint.endMs - stint.startMs) / total * width - (last ? 0 : Self.gap)
             RoundedRectangle(cornerRadius: 3, style: .continuous)
-              .fill(Self.shade(block.category.color, order[stint.bundleId] ?? 4))
+              // A quick check from another category wears that colour.
+              .fill(
+                stint.category == block.category
+                  ? Self.shade(block.category.color, order[stint.bundleId] ?? 4) : stint.category.color
+              )
               .frame(width: max(length, 2), height: Self.height)
               .offset(x: x)
           }
@@ -177,7 +205,7 @@ struct ActivityRibbon: View {
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(
-      block.stints.map { stint in block.apps.first { $0.bundleId == stint.bundleId }?.name ?? stint.bundleId }
+      block.stints.map { block.name(of: $0.bundleId) }
         .joined(separator: ", then ")
     )
   }

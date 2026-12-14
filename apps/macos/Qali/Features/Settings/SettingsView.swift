@@ -71,7 +71,9 @@ extension SettingsPane {
       ["Time zone", "Offer to switch when you travel", "Week starts on", "Time format", "Other time zones",
        "Show times under the pointer"]
     case .events: ["Default calendar", "Timed event reminders", "All-day event reminders", "Show notifications", "System notifications", "Play sounds"]
-    case .activity: ["Track how you use this Mac", "Count as away after", "App categories", "Delete activity history"]
+    case .activity:
+      ["This week", "Track how you use this Mac", "Count as away after", "Pause tracking", "App names",
+       "Calls keep counting", "Categories", "Keep detailed history for", "Never record", "Delete activity history"]
     case .booking:
       ["Link name", "Share", "Live", "Title", "Length", "Minimum notice", "Days ahead",
        "Ignore all-day events", "Weekly hours", "Change single days"]
@@ -117,8 +119,12 @@ extension SettingsPane {
        "mute": "Play sounds", "new event": "Default calendar"]
     case .activity:
       ["usage": nil, "screen time": nil, "productivity": nil, "focus": nil, "tracking": "Track how you use this Mac",
-       "idle": "Count as away after", "category": "App categories", "categories": "App categories",
-       "privacy": "Delete activity history", "history": "Delete activity history"]
+       "idle": "Count as away after", "category": "Categories", "categories": "Categories",
+       "summary": "This week", "totals": "This week", "pause": "Pause tracking", "stop": "Pause tracking",
+       "microphone": "Calls keep counting", "call": "Calls keep counting", "meeting": "Calls keep counting",
+       "permissions": "App names", "exclude": "Never record", "ignore": "Never record", "password": "Never record",
+       "privacy": "Never record", "retention": "Keep detailed history for", "history": "Keep detailed history for",
+       "delete": "Delete activity history"]
     case .booking:
       ["availability": "Weekly hours", "schedule": "Weekly hours", "slots": "Length", "booking page": nil,
        "appointments": nil, "url": "Link name", "holiday": "Ignore all-day events"]

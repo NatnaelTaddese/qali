@@ -4,10 +4,13 @@ import SwiftUI
 /// The calendar under the toolbar: the time grid (day and week) and the month
 /// grid, with the page's events.
 ///
-/// Both grids are always in place, one of them invisible, because switching
-/// between them is a zoom and not a swap. The month is the week zoomed out:
-/// going to Month, the time grid closes down onto the rectangle its page
-/// occupies in the month while that week's row shrinks from the whole grid to
+/// The time grid is always in place, invisible in month view, because
+/// switching between them is a zoom and not a swap. The month grid is built
+/// only for month view and the zoom itself: kept invisible behind a day or
+/// week, its weeks of chips were hit-tested and updated on every frame of a
+/// strip scroll, and a busy page then dropped frames. The month is the week
+/// zoomed out: going to Month, the time grid closes down onto the rectangle
+/// its page occupies in the month while that week's row shrinks from the whole grid to
 /// its place and the other weeks open up above and below it. Going back, the
 /// row grows to fill the grid again. Day and Week are the same time grid at
 /// different widths, so that switch only moves its columns.
@@ -84,21 +87,27 @@ struct CalendarGrid: View {
           .allowsHitTesting(!isMonth)
           .accessibilityHidden(isMonth)
 
-        MonthGrid(
-          days: monthDays,
-          bufferDays: navigation.monthBufferDays,
-          layout: layout,
-          navigation: navigation,
-          data: data,
-          zoom: zoom,
-          shown: isMonth
-        )
-        // Skipped while its inputs are unchanged: this body re-renders as
-        // the month scrolls (the month in view, the held page), and the
-        // grid redoes only what it observes itself.
-        .equatable()
-          .allowsHitTesting(isMonth)
-          .accessibilityHidden(!isMonth)
+        if isMonth || navigation.zooming {
+          MonthGrid(
+            days: monthDays,
+            bufferDays: navigation.monthBufferDays,
+            layout: layout,
+            navigation: navigation,
+            data: data,
+            zoom: zoom,
+            shown: isMonth
+          )
+          // Skipped while its inputs are unchanged: this body re-renders as
+          // the month scrolls (the month in view, the held page), and the
+          // grid redoes only what it observes itself.
+          .equatable()
+            .allowsHitTesting(isMonth)
+            .accessibilityHidden(!isMonth)
+            // A zoom out of a day or week starts once the grid is in.
+            .onAppear { navigation.monthGridAppeared() }
+            // Its glide goes with it.
+            .onDisappear { navigation.monthStrip = nil }
+        }
       }
       .environment(\.railWidth, gutter)
       .environment(\.railCollapsed, railCollapsed)

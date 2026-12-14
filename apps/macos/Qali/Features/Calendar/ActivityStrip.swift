@@ -5,8 +5,8 @@ import SwiftUI
 /// on the left of each day column (`eventLeftGutter`), lined up with the
 /// hours. It widens under the pointer, and a card beside it says what the
 /// block under the pointer was made of; the card follows the pointer from bar
-/// to bar. A click opens the same detail in a popover, where apps can be
-/// moved to another category.
+/// to bar. A click focuses the card on that bar: it grows a nub pointing at
+/// the bar and takes clicks, so apps can be moved to another category.
 ///
 /// Visits shorter than a few minutes fold into the block around them as
 /// quick checks (`ActivityLayout.smoothed`), more of them the shorter the
@@ -28,8 +28,9 @@ struct ActivityStrip: View {
   /// The calendar event a block on the strip's given day fell in, if any.
   var during: (ActivityBlock, Int) -> ActivityDuring? = { _, _ in nil }
 
-  /// The block whose popover is open, by day and start.
+  /// The block the card is focused on, by day and start.
   @State private var selected: Selection?
+  @State private var clickAway = ActivityClickAway()
   /// The block under the pointer. Its day's strip widens to fill the gutter
   /// and the block itself grows out over the cards' edge, so the thin marks
   /// are easy to hit once the pointer is near.
@@ -119,8 +120,10 @@ struct ActivityStrip: View {
           // Thin blocks get a taller target, centred on the mark.
           let slack = max((Self.minimumHitHeight - height) / 2, 0)
           Button {
-            withAnimation(.snappy(duration: 0.16)) { selected = key }
-            peek = nil
+            withAnimation(.snappy(duration: 0.2)) {
+              selected = selected == key ? nil : key
+              peek = selected == nil ? key : nil
+            }
             arming?.cancel()
             arming = nil
           } label: {
@@ -137,7 +140,7 @@ struct ActivityStrip: View {
               .brightness(lifted ? 0.06 : 0)
               .shadow(color: .black.opacity(lifted ? 0.35 : 0), radius: lifted ? 3 : 0, y: lifted ? 1 : 0)
               .frame(width: width, height: height)
-              // The bar whose popover is open wears a focus ring, set off
+              // The bar the card is focused on wears a focus ring, set off
               // from it by a sliver of whatever is behind.
               .overlay {
                 if selected == key {
@@ -157,18 +160,6 @@ struct ActivityStrip: View {
           .buttonStyle(.plain)
           .onHover { inside in hover(key, inside) }
           .accessibilityLabel("\(block.category.title), \(range(block)), \(activityDuration(block.activeMs))")
-          .popover(
-            isPresented: Binding(
-              get: { selected == key },
-              set: { if !$0, selected == key { withAnimation(.easeOut(duration: 0.14)) { selected = nil } } }
-            ),
-            arrowEdge: .trailing
-          ) {
-            ActivityBlockDetail(
-              block: block, navigation: navigation, during: during(block, index), categories: activity.categories
-            )
-            .padding(14)
-          }
           .offset(x: CGFloat(index) * column + lead - Self.pad, y: top - slack)
           .zIndex(lifted ? 2 : awake ? 1 : 0)
 
@@ -183,41 +174,55 @@ struct ActivityStrip: View {
         }
       }
 
-      // The hover card, out of the way of the pointer: it never takes a
-      // click, so the bars under it stay live.
-      if let peek, selected == nil, let block = block(for: peek) {
-        let place = cardPlace(for: peek, block: block, hour: hour)
-        ActivityBlockDetail(block: block, navigation: navigation, during: during(block, peek.day), categories: nil)
-          .padding(14)
-          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
-          .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-              .fill(Palette.popover)
-              .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
-          }
-          .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-              .strokeBorder(Palette.border, lineWidth: 1)
-          }
-          // Placed by alignment rather than `.offset`, so the card's own frame
-          // sits beside the bar and the entry grows out of the bar's side,
-          // not from the strip's top corner.
-          .alignmentGuide(.leading) { _ in -place.origin.x }
-          .alignmentGuide(.top) { _ in -place.origin.y }
-          .allowsHitTesting(false)
-          .zIndex(10)
-          .transition(
-            .asymmetric(
-              insertion: .opacity
-                .combined(with: .scale(scale: 0.94, anchor: place.leftOfBar ? .topTrailing : .topLeading))
-                .combined(with: .offset(x: place.leftOfBar ? 6 : -6)),
-              removal: .opacity
-            )
+      // The card: a preview while the pointer rests on a bar, out of its way
+      // and never taking a click; focused on a clicked bar, with a nub
+      // pointing at it and live controls. One card either way, so it glides
+      // from bar to bar and between the two.
+      if let shown = selected ?? peek, let block = block(for: shown) {
+        let focused = selected != nil
+        let place = cardPlace(for: shown, block: block, hour: hour)
+        ActivityBlockDetail(
+          block: block, navigation: navigation, during: during(block, shown.day),
+          categories: focused ? activity.categories : nil
+        )
+        .padding(14)
+        .padding(place.leftOfBar ? .trailing : .leading, ActivityCardShape.room)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
+        .glassEffect(
+          .regular,
+          in: ActivityCardShape(nub: focused ? 1 : 0, nubY: place.nubY, leading: !place.leftOfBar)
+        )
+        .contentShape(.rect)
+        .onHover { clickAway.overCard = $0 }
+        // Placed by alignment rather than `.offset`, so the card's own frame
+        // sits beside the bar and the entry grows out of the bar's side,
+        // not from the strip's top corner.
+        .alignmentGuide(.leading) { _ in -place.origin.x }
+        .alignmentGuide(.top) { _ in -place.origin.y }
+        .allowsHitTesting(focused)
+        .zIndex(10)
+        .transition(
+          .asymmetric(
+            insertion: .opacity
+              .combined(with: .scale(scale: 0.94, anchor: place.leftOfBar ? .topTrailing : .topLeading))
+              .combined(with: .offset(x: place.leftOfBar ? 6 : -6)),
+            removal: .opacity
           )
+        )
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .onChange(of: peek == nil) { _, gone in
+    .onChange(of: selected) { _, now in
+      if now == nil {
+        clickAway.stop()
+      } else {
+        clickAway.start {
+          withAnimation(.easeOut(duration: 0.14)) { selected = nil }
+        }
+      }
+    }
+    .onDisappear { clickAway.stop() }
+    .onChange(of: (selected ?? peek) == nil) { _, gone in
       guard gone else {
         raised = true
         return
@@ -225,7 +230,7 @@ struct ActivityStrip: View {
       Task {
         // Long enough for the card's fade-out to finish under nothing.
         try? await Task.sleep(for: .milliseconds(160))
-        if peek == nil { raised = false }
+        if peek == nil, selected == nil { raised = false }
       }
     }
     .task(id: days.first) {
@@ -260,6 +265,7 @@ struct ActivityStrip: View {
   /// The pointer entered or left a bar.
   private func hover(_ key: Selection, _ inside: Bool) {
     hoverEvents += 1
+    clickAway.overBar = inside
     if inside {
       withAnimation(.snappy(duration: 0.16)) { hovered = key }
       guard selected == nil else { return }
@@ -319,15 +325,24 @@ struct ActivityStrip: View {
 
   /// Where the card goes: beside the lifted bar, level with its top, on the
   /// side with room (the right, except in the page's last column when it is
-  /// too narrow for the card), kept inside the day.
-  private func cardPlace(for key: Selection, block: ActivityBlock, hour: CGFloat) -> (origin: CGPoint, leftOfBar: Bool) {
+  /// too narrow for the card), kept inside the day. `nubY` is where its nub
+  /// points: near the bar's top, or its middle when the bar is short.
+  private func cardPlace(
+    for key: Selection, block: ActivityBlock, hour: CGFloat
+  ) -> (origin: CGPoint, leftOfBar: Bool, nubY: CGFloat) {
     let columnX = CGFloat(key.day) * column
     let left = key.day >= visible.upperBound - 1 && column < Self.cardWidth + Self.dayLane + 24
-    let besideBar = navigation.view == .day ? Self.dayLane + 4 : Self.weekLane.awakeInset + Self.weekLane.liftedWidth + 8
-    let x = left ? columnX - Self.cardWidth - 6 : columnX + besideBar
-    let estimate = cardHeight
-    let top = (block.startMs - days[key.day].ms) / 3_600_000 * hour - 10
-    return (CGPoint(x: x, y: min(max(top, 4), max(dayHeight - estimate - 4, 4))), left)
+    // The card's edge sits a nub's reach past the bar's focus ring, so the
+    // nub's tip lands just beside it (in the day view over the icons, which
+    // the card covers while it is up).
+    let lane = navigation.view == .day ? Self.wideLane : Self.weekLane
+    let besideBar = lane.awakeInset + lane.liftedWidth + Self.ringOffset + ActivityCardShape.reach + 1
+    // The nub's room sits between the bar and the card.
+    let x = left ? columnX - Self.cardWidth - 6 : columnX + besideBar - ActivityCardShape.room
+    let barTop = (block.startMs - days[key.day].ms) / 3_600_000 * hour
+    let span = (block.endMs - block.startMs) / 3_600_000 * hour
+    let y = min(max(barTop - 10, 4), max(dayHeight - cardHeight - 4, 4))
+    return (CGPoint(x: x, y: y), left, barTop + min(span, 28) / 2 - y)
   }
 
   private func range(_ block: ActivityBlock) -> String {

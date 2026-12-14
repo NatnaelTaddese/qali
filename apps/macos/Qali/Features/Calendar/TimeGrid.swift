@@ -39,6 +39,12 @@ struct TimeGrid: View {
   @State private var railPeek = RailPeek()
   /// The hour body's row height and visible height, for scrolling to a time.
   @State private var body24 = (hour: CGFloat(0), viewport: CGFloat(0))
+  /// How tall the hours are, against the height that fits the day in the
+  /// window (see `HourZoom`); a pinch over the hours changes it.
+  @AppStorage(HourZoom.key) private var savedZoom = 1.0
+  /// The zoom while a pinch is under way, saved when it ends.
+  @State private var pinchZoom: CGFloat?
+  @State private var pinch = HourPinchAnchor()
 
   @Environment(Island.self) private var island
   @Environment(\.railWidth) private var gutter
@@ -140,8 +146,9 @@ struct TimeGrid: View {
 
         GeometryReader { proxy in
           // The day fills the window above the runout when there is room, and
-          // scrolls otherwise.
-          let hour = max(GridMetrics.minHourHeight, (proxy.size.height - GridMetrics.bottomRunout) / 24)
+          // scrolls otherwise; a pinch makes the hours taller than that.
+          let fit = max(GridMetrics.minHourHeight, (proxy.size.height - GridMetrics.bottomRunout) / 24)
+          let hour = fit * HourZoom.clamp(pinchZoom ?? CGFloat(savedZoom), fit: fit)
           ScrollView {
             VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
@@ -286,6 +293,11 @@ struct TimeGrid: View {
             #endif
           }
           .scrollPosition($scroll)
+          .background {
+            HourPinchCatcher(isEnabled: navigation.view != .month) { phase, magnification, y in
+              zoomHours(phase, by: magnification, at: y, fit: fit, viewport: proxy.size.height)
+            }
+          }
           .onScrollGeometryChange(for: CGRect.self) { geometry in
             CGRect(
               x: 0,
@@ -492,6 +504,32 @@ private struct StripBounds: Equatable {
 }
 
 extension TimeGrid {
+  /// Grows or shrinks the hours under a pinch, scrolling so the time under
+  /// the fingers stays under them.
+  fileprivate func zoomHours(
+    _ phase: HourPinchCatcher.Phase, by magnification: CGFloat, at y: CGFloat, fit: CGFloat, viewport: CGFloat
+  ) {
+    switch phase {
+    case .began:
+      let zoom = HourZoom.clamp(CGFloat(savedZoom), fit: fit)
+      pinch.zoom = zoom
+      pinch.y = y
+      pinch.time = (hoursScroll.y + y) / (fit * zoom)
+      pinchZoom = zoom
+    case .changed:
+      let zoom = HourZoom.clamp(pinch.zoom * (1 + magnification), fit: fit)
+      guard zoom != pinch.zoom else { return }
+      pinch.zoom = zoom
+      let hour = fit * zoom
+      let limit = max(hour * 24 + GridMetrics.bottomRunout - viewport, 0)
+      pinchZoom = zoom
+      scroll.scrollTo(y: min(max(pinch.time * hour - pinch.y, 0), limit))
+    case .ended:
+      savedZoom = Double(pinch.zoom)
+      pinchZoom = nil
+    }
+  }
+
   /// Points the tasks at the strip's weeks.
   fileprivate func followTasks(_ bounds: StripBounds) {
     data.tasks.setCalendarWindow(first: bounds.first, last: bounds.last, zone: navigation.zone)

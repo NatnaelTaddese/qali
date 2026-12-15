@@ -87,6 +87,8 @@
         task("t16", "Book the dentist", list: "home", due: at(2, 16), allDay: false, key: "a16"),
         task("t17", "Draft the Q1 roadmap", list: "work", priority: 2, key: "a17"),
         task("t18", "Inbox zero", list: "work", done: true, key: "a18"),
+        // Undated in a Todoist list: off under No date until switched on.
+        task("t19", "Try the kayak tour", list: "travel", key: "a19"),
         task("t10", "Groceries", list: "inbox", key: "a10"),
         task("t11", "Call the bank about the card", list: "inbox", key: "a11"),
       ]

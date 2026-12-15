@@ -4,7 +4,7 @@ import Observation
 import QaliDomain
 
 /// The signed-in user's tasks for the island: their lists, the coming week
-/// (overdue, today, the next seven days) and the Inbox's undated tasks.
+/// (overdue, today, the next seven days) and every list's undated tasks.
 /// Ticking a task off shows at once; the subscriptions catch up behind it.
 @Observable
 final class TasksData {
@@ -12,6 +12,9 @@ final class TasksData {
   private let listsQuery: LiveQuery<[TaskList]>
   private let planQuery: LiveQuery<[TaskItem]>
   private let inboxQuery: LiveQuery<[TaskItem]>
+  /// Every other list's tasks, for their undated ones: the backend has no
+  /// undated scope, so each list is followed on its own (`followLists`).
+  private var listQueries: [String: LiveQuery<[TaskItem]>] = [:]
   /// The calendar's strip of days, in whole weeks.
   private let calendarQuery: LiveQuery<[TaskItem]>
   /// Connected to-do apps and the ones that could be, for Settings.
@@ -118,6 +121,23 @@ final class TasksData {
     return local(calendarQuery.value ?? [])
   }
 
+  /// Follows each list other than the Inbox (which has its own query from
+  /// the start) that `shown` lets into No date, and stops following the
+  /// rest. Call it when the lists or the choice change.
+  func followLists(shown: (TaskList) -> Bool) {
+    #if DEBUG
+      if fixture != nil { return }
+    #endif
+    let wanted = Set(lists.filter { !$0.isInbox && shown($0) }.map(\.id))
+    for id in listQueries.keys where !wanted.contains(id) {
+      listQueries[id]?.setArgs(nil)
+      listQueries[id] = nil
+    }
+    for id in wanted where listQueries[id] == nil {
+      listQueries[id] = LiveQuery(client, ConvexAPI.listTasks, args: ["scope": ["kind": "list", "listId": id]])
+    }
+  }
+
   /// Points the week at the days from `now`'s, in `zone`. Calling it again
   /// on the same day changes nothing.
   func setWindow(now: Date = .now, zone: WorkingZone) {
@@ -164,13 +184,15 @@ final class TasksData {
 
   func list(id: String) -> TaskList? { lists.first { $0.id == id } }
 
-  /// Every task the island knows, newest state first: the week and the
-  /// Inbox, with ticks still in flight applied and deleted ones gone.
+  /// Every task the island knows, newest state first: the week, the Inbox
+  /// and the other lists' undated tasks, with ticks still in flight applied
+  /// and deleted ones gone. (A list's dated tasks come from the week.)
   var rows: [TaskItem] {
     #if DEBUG
       if let fixture { return local(fixture.tasks) }
     #endif
-    return local((planQuery.value ?? []) + (inboxQuery.value ?? []))
+    let undated = listQueries.values.flatMap { ($0.value ?? []).filter { $0.dueMs == nil } }
+    return local((planQuery.value ?? []) + (inboxQuery.value ?? []) + undated)
   }
 
   /// Rows once each, with ticks still in flight applied and deleted ones gone.
@@ -210,17 +232,19 @@ final class TasksData {
     var today: [TaskItem] = []
     /// The next seven days that have tasks, in order.
     var upcoming: [DaySection] = []
-    /// Undated tasks in the Inbox.
+    /// Undated tasks from every list, the Inbox's first, then list by list.
     var undated: [TaskItem] = []
   }
 
   /// The island's sections as of `now`. Top-level tasks only; a completed
   /// task stays where it was due for the rest of the day it was ticked, so
   /// ticking one never moves it.
-  func sections(now: Date = .now, zone: WorkingZone) -> Sections {
+  /// `undatedFrom` picks the lists whose undated tasks show.
+  func sections(now: Date = .now, zone: WorkingZone, undatedFrom: (TaskList) -> Bool = { _ in true }) -> Sections {
     let today = zone.startOfDay(now)
     let tomorrow = zone.addingDays(1, to: today)
-    let inboxId = lists.first(where: \.isInbox)?.id
+    let lists = lists
+    let listOrder = Dictionary(lists.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
     var out = Sections()
     var upcoming: [Date: [TaskItem]] = [:]
     for task in rows where task.parentTaskId == nil {
@@ -228,7 +252,7 @@ final class TasksData {
         guard let done = task.completedAt, done >= today.ms, done < tomorrow.ms else { continue }
       }
       guard let dueMs = task.dueMs else {
-        if task.listId == inboxId { out.undated.append(task) }
+        if lists.first(where: { $0.id == task.listId }).map(undatedFrom) ?? true { out.undated.append(task) }
         continue
       }
       let day = taskDueDay(dueMs: dueMs, allDay: task.isAllDay, zone: zone)
@@ -243,7 +267,11 @@ final class TasksData {
     }
     out.overdue.sort(by: Self.dueOrder)
     out.today = placed(out.today.sorted(by: Self.dueOrder))
-    out.undated = placed(out.undated.sorted { $0.sortKey < $1.sortKey })
+    out.undated = placed(
+      out.undated.sorted { a, b in
+        let (orderA, orderB) = (listOrder[a.listId] ?? .max, listOrder[b.listId] ?? .max)
+        return orderA != orderB ? orderA < orderB : a.sortKey < b.sortKey
+      })
     out.upcoming = upcoming.keys.sorted().map { DaySection(day: $0, tasks: placed(upcoming[$0]!.sorted(by: Self.dueOrder))) }
     return out
   }

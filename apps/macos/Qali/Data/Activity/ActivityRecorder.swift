@@ -27,8 +27,9 @@ final class ActivityRecorder {
   ]
   static let historyChoices = [30, 90, 365]
 
-  /// Off until the user turns it on in Settings › Activity.
-  var isEnabled: Bool = UserDefaults.standard.bool(forKey: ActivityRecorder.enabledKey) {
+  /// On unless the user turns it off in Settings › Activity: an unset key
+  /// counts as on, so only an explicit off is kept.
+  var isEnabled: Bool = UserDefaults.standard.object(forKey: ActivityRecorder.enabledKey) as? Bool ?? true {
     didSet {
       guard isEnabled != oldValue else { return }
       UserDefaults.standard.set(isEnabled, forKey: Self.enabledKey)
@@ -125,6 +126,8 @@ final class ActivityRecorder {
         return
       }
     #endif
+    // Unit tests run inside the app: the test host never records.
+    if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
     if isEnabled { start() }
   }
 

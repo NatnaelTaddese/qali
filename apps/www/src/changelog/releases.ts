@@ -12,6 +12,7 @@ const NOTES = import.meta.glob<string>("../../../macos/ReleaseNotes/*.md", {
  * A version missing here still shows, just without a date: add a line when
  * cutting a release. */
 const RELEASE_DATES: Record<string, string> = {
+  "0.1.17": "2026-12-15",
   "0.1.16": "2026-12-12",
   "0.1.15": "2026-12-03",
   "0.1.14": "2026-12-01",

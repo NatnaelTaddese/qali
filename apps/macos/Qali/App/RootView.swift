@@ -25,6 +25,7 @@ struct RootView: View {
         }
       }
     }
+    .environment(model.activity)
     .animation(.easeInOut(duration: 0.25), value: model.phase)
     .font(.sans(TextSize.sm))
     .foregroundStyle(Palette.foreground)

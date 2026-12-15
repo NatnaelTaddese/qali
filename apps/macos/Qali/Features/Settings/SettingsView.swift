@@ -6,7 +6,7 @@ import SwiftUI
 /// Date & Time and Events, and General holds the account and appearance that
 /// the web keeps in the dock's account panel.
 enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
-  case general, accounts, calendars, tasks, dateTime, events, booking, menuBar
+  case general, accounts, calendars, tasks, dateTime, events, activity, booking, menuBar
 
   var id: Self { self }
 
@@ -18,6 +18,7 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
     case .tasks: "Tasks"
     case .dateTime: "Date & Time"
     case .events: "Events"
+    case .activity: "Activity"
     case .booking: "Booking Link"
     case .menuBar: "Menu Bar"
     }
@@ -32,6 +33,7 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
     case .tasks: "checklist"
     case .dateTime: "clock.fill"
     case .events: "bell.fill"
+    case .activity: "hourglass"
     case .booking: "link"
     case .menuBar: "menubar.rectangle"
     }
@@ -47,6 +49,7 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
     case .tasks: .teal
     case .dateTime: .indigo
     case .events: .orange
+    case .activity: .purple
     case .booking: .green
     case .menuBar: Color(white: 0.32)
     }
@@ -68,6 +71,9 @@ extension SettingsPane {
       ["Time zone", "Offer to switch when you travel", "Week starts on", "Time format", "Other time zones",
        "Show times under the pointer"]
     case .events: ["Default calendar", "Timed event reminders", "All-day event reminders", "Show notifications", "System notifications", "Play sounds"]
+    case .activity:
+      ["This week", "Track how you use this Mac", "Count as away after", "Pause tracking", "App names",
+       "Calls keep counting", "Categories", "Keep detailed history for", "Never record", "Delete activity history"]
     case .booking:
       ["Link name", "Share", "Live", "Title", "Length", "Minimum notice", "Days ahead",
        "Ignore all-day events", "Weekly hours", "Change single days"]
@@ -111,6 +117,14 @@ extension SettingsPane {
       ["reminder": "Timed event reminders", "alert": "System notifications", "banner": "System notifications",
        "notification": "Show notifications", "in-app": "Show notifications", "toast": "Show notifications", "notification center": "System notifications", "sound": "Play sounds", "chime": "Play sounds",
        "mute": "Play sounds", "new event": "Default calendar"]
+    case .activity:
+      ["usage": nil, "screen time": nil, "productivity": nil, "focus": nil, "tracking": "Track how you use this Mac",
+       "idle": "Count as away after", "category": "Categories", "categories": "Categories",
+       "summary": "This week", "totals": "This week", "pause": "Pause tracking", "stop": "Pause tracking",
+       "microphone": "Calls keep counting", "call": "Calls keep counting", "meeting": "Calls keep counting",
+       "permissions": "App names", "exclude": "Never record", "ignore": "Never record", "password": "Never record",
+       "privacy": "Never record", "retention": "Keep detailed history for", "history": "Keep detailed history for",
+       "delete": "Delete activity history"]
     case .booking:
       ["availability": "Weekly hours", "schedule": "Weekly hours", "slots": "Length", "booking page": nil,
        "appointments": nil, "url": "Link name", "holiday": "Ignore all-day events"]
@@ -275,6 +289,8 @@ struct SettingsView: View {
       GeneralPane()
     case .menuBar:
       MenuBarPane()
+    case .activity:
+      ActivityPane(activity: model.activity)
     default:
       if let data = model.calendarData {
         switch navigation.pane {
@@ -284,7 +300,7 @@ struct SettingsView: View {
         case .dateTime: DateTimePane(data: data)
         case .events: EventsPane(data: data)
         case .booking: BookingPane(data: data)
-        case .general, .menuBar: EmptyView()
+        case .general, .menuBar, .activity: EmptyView()
         }
       } else {
         ContentUnavailableView {

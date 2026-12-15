@@ -17,6 +17,10 @@ final class CalendarNavigation {
     didSet { if !handingOver, scrolledDays != 0 { scrolledDays = 0 } }
   }
   private(set) var zone: WorkingZone
+  /// The start of the working zone's current day. `isToday` reads it instead
+  /// of the clock, so the today pill, the now line and anything else keyed to
+  /// today move on at midnight: nothing else redraws them then.
+  private(set) var today: Date
   private(set) var weekStartsOn: WeekStart
   private(set) var use24h = false
   /// The day or week view last shown: the one the month zooms back into.
@@ -77,6 +81,7 @@ final class CalendarNavigation {
   init() {
     let zone = WorkingZone(.current)
     self.zone = zone
+    today = zone.startOfDay(.now)
     weekStartsOn = defaultWeekStart
     anchor = pageStart(.week, .now, weekStartsOn: defaultWeekStart, zone: zone)
     #if DEBUG
@@ -97,6 +102,30 @@ final class CalendarNavigation {
         if view == .month { anchor = monthGridStart(anchor) }
       }
     #endif
+    watchDay()
+  }
+
+  /// Moves `today` on when the day changes: just after the working zone's
+  /// midnight, and at least every half minute, which also catches a wake
+  /// from sleep or a change to the clock.
+  private func watchDay() {
+    Task { [weak self] in
+      while true {
+        guard let wait = self?.secondsToNextDay else { return }
+        try? await Task.sleep(for: .seconds(max(1, min(wait, 30))))
+        guard let self else { return }
+        refreshToday()
+      }
+    }
+  }
+
+  private var secondsToNextDay: Double {
+    zone.addingDays(1, to: today).timeIntervalSinceNow + 0.5
+  }
+
+  private func refreshToday() {
+    let day = zone.startOfDay(.now)
+    if day != today { today = day }
   }
 
   // MARK: What the toolbar shows
@@ -248,7 +277,7 @@ final class CalendarNavigation {
     return (0..<(7 * (6 + 2 * spare))).map { zone.addingDays($0, to: first) }
   }
 
-  func isToday(_ day: Date) -> Bool { zone.isSameDay(day, .now) }
+  func isToday(_ day: Date) -> Bool { zone.isSameDay(day, today) }
 
   /// The window of events to keep loaded around the page. It is quantized to
   /// whole weeks or months, so paging inside it reuses one subscription.
@@ -461,6 +490,7 @@ final class CalendarNavigation {
   /// still holds the same moment.
   func apply(_ preferences: ResolvedPreferences) {
     zone = preferences.zone
+    refreshToday()
     weekStartsOn = preferences.weekStartsOn
     use24h = preferences.use24h
     if !appliedDefaultView {

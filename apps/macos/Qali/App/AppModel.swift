@@ -54,6 +54,9 @@ final class AppModel {
   }
   /// Reminders and booking requests, in the window or Notification Center.
   let notifier = Notifier()
+  /// Which app is in front, recorded on this Mac whether or not anyone is
+  /// signed in (Settings › Activity turns it on).
+  let activity = ActivityRecorder()
 
   init() {
     let auth = BetterAuthClient()

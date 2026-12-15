@@ -47,6 +47,12 @@ struct TimeGrid: View {
   @State private var pinch = HourPinchAnchor()
 
   @Environment(Island.self) private var island
+  /// Absent where the grid is shown without the app's model (previews).
+  @Environment(ActivityRecorder.self) private var activity: ActivityRecorder?
+  /// While the activity strip's hover card is up, the strip draws above the
+  /// now lines (today's and the faint one across the week) and the ghosts, so
+  /// nothing cuts through the card.
+  @State private var activityRaised = false
   @Environment(\.railWidth) private var gutter
   @Environment(\.railCollapsed) private var railCollapsed
 
@@ -187,9 +193,11 @@ struct TimeGrid: View {
                       data: data,
                       drag: drag
                     )
+                    .environment(\.eventGutter, eventGutter)
                     .opacity(painting ? 0.45 : 1)
                     .allowsHitTesting(!painting)
                     BookingBlocks(days: strip, column: column, dayHeight: hour * 24, navigation: navigation, data: data)
+                      .environment(\.eventGutter, eventGutter)
                       .opacity(painting ? 0.45 : 1)
                       .allowsHitTesting(!painting)
                     // Tasks due at a time, over the cards at the right edge.
@@ -199,6 +207,19 @@ struct TimeGrid: View {
                     )
                     .opacity(painting ? 0.45 : 1)
                     .allowsHitTesting(!painting)
+                    // In the free gutter left of the cards, and over them, so
+                    // a block grown under the pointer overlaps a card's edge
+                    // rather than slipping under it.
+                    if let activity, activity.showsStrip, !painting {
+                      ActivityStrip(
+                        days: strip, column: column, dayHeight: hour * 24, visible: visible, navigation: navigation,
+                        activity: activity, raised: $activityRaised,
+                        during: { block, day in
+                          activityDuring(block, in: buckets.timedByDay.indices.contains(day) ? buckets.timedByDay[day] : [])
+                        }
+                      )
+                      .zIndex(activityRaised ? 1 : 0)
+                    }
                     if painting {
                       AvailabilityLayer(days: strip, column: column, dayHeight: hour * 24, navigation: navigation, booking: data.booking)
                     }
@@ -212,6 +233,7 @@ struct TimeGrid: View {
                       reveal: reveal
                     )
                     TaskDropGhost(preview: taskDrop, days: strip, column: column, dayHeight: hour * 24, navigation: navigation)
+                      .environment(\.eventGutter, eventGutter)
                     NowLine(days: strip, column: column, navigation: navigation, hour: hour)
                   }
                   #if DEBUG
@@ -245,6 +267,9 @@ struct TimeGrid: View {
                   .coordinateSpace(.named(EventDrag.space))
                 }
               }
+              // The activity hover card must also clear the now marker's faint
+              // line across the week, drawn out here over the days.
+              .zIndex(activityRaised ? 1 : 0)
               // Over the strip, so cards swiped past the rail slide under it;
               // carried on above midnight like the day dividers.
               RailEdge()
@@ -504,6 +529,12 @@ private struct StripBounds: Equatable {
 }
 
 extension TimeGrid {
+  /// The free strip left of each column's cards: wider in the day view
+  /// while the activity strip shows, so it gets a lane of its own.
+  fileprivate var eventGutter: CGFloat {
+    navigation.view == .day && activity?.showsStrip == true ? ActivityStrip.dayLane : eventLeftGutter
+  }
+
   /// Grows or shrinks the hours under a pinch, scrolling so the time under
   /// the fingers stays under them.
   fileprivate func zoomHours(
@@ -1116,6 +1147,8 @@ private struct TimedEvents: View {
   let data: CalendarData
   let drag: EventDrag
 
+  @Environment(\.eventGutter) private var gutter
+
   /// One card: an event's piece in one day column. An event past midnight
   /// has a piece in each day it covers, numbered from its first on the strip.
   private struct Piece: Identifiable {
@@ -1140,7 +1173,7 @@ private struct TimedEvents: View {
     ZStack(alignment: .topLeading) {
       ForEach(pieces()) { piece in
         let item = piece.item
-        let box = Self.box(for: item, column: column, dayHeight: dayHeight, laneLayout: laneLayout)
+        let box = Self.box(for: item, column: column, dayHeight: dayHeight, laneLayout: laneLayout, gutter: gutter)
         let dragging = drag.draggingId == item.event.id
         let block = item.event.taskId.flatMap { blockTasks[$0] }
         let editable = block.map { data.tasks.list(id: $0.listId)?.writable ?? false } ?? data.canReschedule(item.event)
@@ -1194,7 +1227,7 @@ private struct TimedEvents: View {
         guard parts.count == 2 else { return }
         try? await Task.sleep(for: .seconds(3))
         guard let piece = pieces().first(where: { visible.contains($0.dayIndex) }) else { return }
-        let box = Self.box(for: piece.item, column: column, dayHeight: dayHeight, laneLayout: laneLayout)
+        let box = Self.box(for: piece.item, column: column, dayHeight: dayHeight, laneLayout: laneLayout, gutter: gutter)
         let from = CGPoint(x: CGFloat(piece.dayIndex) * column + box.midX, y: box.midY)
         let to = CGPoint(x: from.x + parts[0] * column, y: from.y + parts[1] / 24 * dayHeight)
         drag.begin(piece.item.event, mode: .move, at: from, in: geometry)
@@ -1262,11 +1295,13 @@ private struct TimedEvents: View {
     for item: PositionedEvent<CalendarEvent>,
     column: CGFloat,
     dayHeight: CGFloat,
-    laneLayout: Bool
+    laneLayout: Bool,
+    gutter: CGFloat
   ) -> CGRect {
     // A strip on the left of every column stays free, so there is always
-    // somewhere to click to start a new event beside an existing one.
-    let available = column - eventLeftGutter
+    // somewhere to click to start a new event beside an existing one (and,
+    // in the day view, room for the activity lane).
+    let available = column - gutter
     let x: CGFloat
     let width: CGFloat
     if laneLayout || item.laneAdvance == 1 {
@@ -1276,11 +1311,11 @@ private struct TimedEvents: View {
         columnSpan: item.columnSpan,
         advance: item.laneAdvance
       )
-      x = eventLeftGutter + lane.left * available + 2
+      x = gutter + lane.left * available + 2
       width = lane.width * available - 4
     } else {
       let indent = stackIndent(item.stackIndex)
-      x = eventLeftGutter + indent + 2
+      x = gutter + indent + 2
       width = available - indent - 4
     }
     // Inset a point top and bottom, as the sides are inset two, so an event
@@ -1641,3 +1676,19 @@ private struct CreateGhost: View {
   }
 }
 
+extension TimeGrid {
+  /// The timed event a block of activity mostly fell in: the one it overlaps
+  /// most, if that covers at least half the block.
+  fileprivate func activityDuring(_ block: ActivityBlock, in events: [CalendarEvent]) -> ActivityDuring? {
+    func overlap(_ event: CalendarEvent) -> Double {
+      max(min(event.endMs, block.endMs) - max(event.startMs, block.startMs), 0)
+    }
+    guard let event = events.max(by: { overlap($0) < overlap($1) }), overlap(event) >= block.duration / 2 else {
+      return nil
+    }
+    let pattern = timePattern(use24h: navigation.use24h, withDayPeriod: true)
+    let start = navigation.zone.format(Date(timeIntervalSince1970: event.startMs / 1000), pattern)
+    let end = navigation.zone.format(Date(timeIntervalSince1970: event.endMs / 1000), pattern)
+    return ActivityDuring(title: event.title, range: "\(start) – \(end)", color: Palette.event(data.colorKey(for: event)))
+  }
+}

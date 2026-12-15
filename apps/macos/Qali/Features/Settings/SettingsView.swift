@@ -407,17 +407,32 @@ struct SettingsAvatar: View {
   }
 }
 
-/// The Google "G", drawn from SF Symbols' globe when no asset exists.
+/// The account's provider, on a disc at the corner of its avatar: Google's
+/// "G", or an "O" for Outlook.
+///
+/// The "G" is thesvg's `google` (@thesvg/icons 3.2.13, CC0-1.0) as PNGs: its
+/// colours blend through blur filters, which the asset catalog's SVG renderer
+/// drops, so it was rendered by WebKit instead.
 struct ProviderBadge: View {
   let provider: String?
   var size: CGFloat = 14
 
   var body: some View {
-    Text(provider == "microsoft" ? "O" : "G")
-      .font(.system(size: size * 0.62, weight: .bold, design: .rounded))
-      .foregroundStyle(provider == "microsoft" ? Color.blue : Color.primary)
-      .frame(width: size, height: size)
-      .background(Circle().fill(.background))
-      .overlay(Circle().strokeBorder(.separator, lineWidth: 0.5))
+    Group {
+      if provider == "microsoft" {
+        Text("O")
+          .font(.system(size: size * 0.62, weight: .bold, design: .rounded))
+          .foregroundStyle(Color.blue)
+      } else {
+        Image("GoogleMark")
+          .resizable()
+          .interpolation(.high)
+          .scaledToFit()
+          .frame(width: size * 0.6, height: size * 0.6)
+      }
+    }
+    .frame(width: size, height: size)
+    .background(Circle().fill(.background))
+    .overlay(Circle().strokeBorder(.separator, lineWidth: 0.5))
   }
 }

@@ -165,6 +165,7 @@ struct TimeGrid: View {
                 Color.clear.frame(width: gutter)
                 StripTrack(scroller: scroller, geometry: track) {
                   ZStack(alignment: .topLeading) {
+                    TodayTint(days: strip, column: column, navigation: navigation)
                     DayDividers(count: strip.count, column: column)
                       // The dividers carry on above midnight, out of sight
                       // until a pull past the top bounces the grid down; they
@@ -941,6 +942,43 @@ private struct DayDividers: View {
       }
     }
     .accessibilityHidden(true)
+  }
+}
+
+/// A faint wash of the primary colour over today's column, as on the web's
+/// `DayColumn`: even from midnight to 6pm, then fading out by the next
+/// midnight rather than ending on a hard edge. Under the dividers, and
+/// carried on above midnight like them, so a pull past the top doesn't open
+/// a gap in it.
+private struct TodayTint: View {
+  let days: [Date]
+  let column: CGFloat
+  let navigation: CalendarNavigation
+
+  private static let tint = Palette.primary.opacity(0.03)
+
+  var body: some View {
+    if let index = days.firstIndex(where: navigation.isToday) {
+      LinearGradient(
+        stops: [
+          .init(color: Self.tint, location: 0),
+          .init(color: Self.tint, location: 0.75),
+          .init(color: Self.tint.opacity(0), location: 1),
+        ],
+        startPoint: .top,
+        endPoint: .bottom
+      )
+      .overlay(alignment: .top) {
+        Self.tint
+          .frame(height: GridMetrics.overscrollRoom)
+          .offset(y: -GridMetrics.overscrollRoom)
+      }
+      .frame(width: column)
+      .offset(x: CGFloat(index) * column)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+    }
   }
 }
 
